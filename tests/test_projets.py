@@ -96,3 +96,39 @@ def test_le_projet_par_defaut_ne_se_supprime_pas():
     defaut = PROJET.model_copy(update={"dossier": projets.DOSSIER_PAR_DEFAUT})
     with pytest.raises(projets.ProjetNonSupprimable):
         projets.supprimer_projet(defaut)
+
+
+def test_le_chercheur_ecrit_noeud_et_demonstration_signes_de_son_nom(monkeypatch, tmp_path):
+    from atlas import ecriture
+
+    client = _client(monkeypatch, tmp_path)
+    appels: list[tuple[str, dict]] = []
+    monkeypatch.setattr(ecriture, "creer_noeud", lambda **c: appels.append(("noeud", c)) or {"id": c["id"]})
+    monkeypatch.setattr(
+        ecriture, "ajouter_demonstration", lambda **c: appels.append(("demo", c)) or {"noeud_id": c["noeud_id"]}
+    )
+
+    r = client.post("/api/projets/p1/noeuds", json={"id": "lemme_a", "nom": " Lemme A ", "enonce": "x > 0"})
+    assert r.status_code == 201 and appels[0][1]["nom"] == "Lemme A"
+    assert appels[0][1]["auteur"] == config.UTILISATEUR
+
+    r = client.post(
+        "/api/projets/p1/demonstrations",
+        json={"noeud_id": "lemme_a", "nom_demonstration": "Directe", "justifie_par": ["ax"], "demonstration": "…"},
+    )
+    assert r.status_code == 201
+    assert appels[1][1]["signataire"] == config.UTILISATEUR and appels[1][1]["justifie_par"] == ["ax"]
+
+    decision = {"id": "d", "nom": "D", "enonce": "?", "type": "decision"}
+    assert client.post("/api/projets/p1/noeuds", json=decision).status_code == 422
+    assert client.post("/api/projets/zz/noeuds", json={"id": "d", "nom": "D", "enonce": "e"}).status_code == 404
+
+    def refuse(**_):
+        raise ecriture.ErreurGraphe("Prémisses inexistantes : ax.")
+
+    monkeypatch.setattr(ecriture, "ajouter_demonstration", refuse)
+    r = client.post(
+        "/api/projets/p1/demonstrations",
+        json={"noeud_id": "lemme_a", "nom_demonstration": "D", "justifie_par": ["ax"], "demonstration": "…"},
+    )
+    assert r.status_code == 422 and "ax" in r.json()["detail"]

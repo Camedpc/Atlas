@@ -150,6 +150,8 @@ export interface Demonstration {
   validite: Validite
   /** Note du vérificateur (0 à 1), null tant qu'elle n'est pas jugée. */
   confiance: number | null
+  /** Preuve Lean 4 (Mathlib) qui a compilé sans `sorry` ; null tant que Lean ne l'a pas vérifiée. */
+  lean?: string | null
   auteur: string
 }
 
@@ -174,6 +176,8 @@ export interface Arete {
   cible: string
   nom_demonstration: string
   validite: Validite
+  /** Vérifiée par Lean 4. */
+  lean?: boolean
 }
 
 export interface Graphe {
@@ -455,6 +459,40 @@ export interface Message {
 }
 
 /** `cle` : clé OpenAI à joindre (routes qui font travailler Codex) ; undefined : celle de ce navigateur, s'il en a une. */
+export interface NouveauNoeud {
+  id: string
+  nom: string
+  enonce: string
+  admis?: boolean
+  raison_admis?: string
+  type?: TypeNoeud | ''
+  groupe?: string
+}
+
+export interface NouvelleDemonstration {
+  noeud_id: string
+  nom_demonstration: string
+  justifie_par: string[]
+  demonstration: string
+}
+
+/** POST d'une écriture du graphe au nom de l'utilisateur ; un refus métier (422) devient RefusVue. */
+async function ecrireGraphe(chemin: string, corps: unknown): Promise<Record<string, unknown>> {
+  const entetes: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (jetonEnMemoire) entetes.Authorization = `Bearer ${jetonEnMemoire}`
+  const r = await fetch(`${BASE}${chemin}`, { method: 'POST', headers: entetes, body: JSON.stringify(corps) })
+  if (r.status === 401) throw new JetonRequis()
+  if (r.status === 422) {
+    const detail = ((await r.json().catch(() => null)) as { detail?: unknown } | null)?.detail
+    const texte = typeof detail === 'string'
+      ? detail
+      : Array.isArray(detail) ? 'Champs manquants ou trop longs.' : 'Écriture refusée par le serveur.'
+    throw new RefusVue(texte)
+  }
+  if (!r.ok) throw new Error(`${chemin} : ${r.status} ${await r.text()}`)
+  return (await r.json()) as Record<string, unknown>
+}
+
 async function requete(chemin: string, init?: RequestInit, avecCle = false, cle?: string | null): Promise<Response> {
   const entetes: Record<string, string> = {}
   if (init?.body) entetes['Content-Type'] = 'application/json'
@@ -500,6 +538,12 @@ export const api = {
     if (!r.ok) throw new Error(`/vue : ${r.status} ${await r.text()}`)
     return (await r.json()) as Record<string, unknown>
   },
+  /** Le chercheur crée un nœud (refus métier : RefusVue, avec le message du serveur). */
+  creerNoeud: (projetId: string, noeud: NouveauNoeud) =>
+    ecrireGraphe(`/api/projets/${encodeURIComponent(projetId)}/noeuds`, noeud),
+  /** Le chercheur écrit une démonstration ; elle démarre « à vérifier », signée de son nom. */
+  ajouterDemonstration: (projetId: string, demonstration: NouvelleDemonstration) =>
+    ecrireGraphe(`/api/projets/${encodeURIComponent(projetId)}/demonstrations`, demonstration),
   /** Image d'une figure (fetch : le jeton d'accès est un en-tête) ; `v` ne sert qu'à contourner le cache. */
   imageFigure: async (projetId: string, figureId: string, v: string) =>
     (await requete(`/api/figures/${encodeURIComponent(figureId)}/image?projet_id=${encodeURIComponent(projetId)}&v=${encodeURIComponent(v)}`)).blob(),

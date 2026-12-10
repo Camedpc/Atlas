@@ -16,6 +16,7 @@ import { Contenu } from './graphe-contenu'
 import { dansCadre, dessiner, niveauDe, oublierMesures, PALETTE, positionsRenvois, referenceDe, rgba, type Camera, type EtatDessin } from './graphe-dessin'
 import { ImagesFigures, ouvrirFenetre } from './graphe-figures'
 import { CADRE, CLE_FONCTION, construireModele, dansRect, estPseudo, FORMATS_FIGURE, GRILLE, PREFIXE_DOCUMENT, PREFIXE_FIGURE, rectBloc, TEINTES, union, type Bloc, type Modele, type Rect, type Surcharge } from './graphe-modele'
+import { ouvrirNouveauNoeud, ouvrirNouvelleDemonstration, type Candidat } from './graphe-edition'
 import { echapper } from './rendu'
 
 /** Paliers de zoom de l'éditeur Blueprint d'UE5 (−12 à +7), plus trois paliers lointains ; le pincement
@@ -60,7 +61,7 @@ export const AIDE_COMMANDES: [string, string][] = [
   ['C', 'Créer un cadre autour de la sélection'],
   ['Échap', 'Désélectionner'],
   ['Ctrl + Z / Ctrl + Y', 'Annuler / rétablir les changements de vue de la session'],
-  ['Suppr', 'Sans effet : la vue ne supprime aucun nœud'],
+  ['Suppr', 'Sans effet : pour supprimer, clic droit → « Supprimer… » (c’est l’agent qui supprime)'],
 ]
 
 /** Gestes sur écran tactile (tablette), affichés sous les commandes. */
@@ -224,6 +225,8 @@ export class VueGraphe {
     legende.innerHTML = [
       ['', 'établi'], ['4 3', 'à vérifier'], ['4 3|g', 'suspendu'], ['x', 'invalide'], ['1 2.2|g', 'ouvert'],
     ].map(([m, t]) => `<span>${iconeStatut(m!)}${t}</span>`).join('')
+      + '<span><svg width="18" height="8" viewBox="0 0 18 8" aria-hidden="true"><path d="M0 4h14" stroke="#1a7f37" '
+      + 'stroke-width="1.6"/><path d="M12 1l5 3-5 3z" fill="#1a7f37"/></svg>vérifié par Lean</span>'
     this.zoomEl = element(scene, 'div', 'gr-zoom')
     this.base = construireModele(this.graphe, this.vue)
     this.modele = this.base
@@ -1103,7 +1106,7 @@ export class VueGraphe {
     else if (k === 'F2') this.renommerNoeud()
     else if (ctrl && (k === 'z' || k === 'Z') && !e.shiftKey) void this.annuler()
     else if (ctrl && (k === 'y' || k === 'Y' || ((k === 'z' || k === 'Z') && e.shiftKey))) void this.retablir()
-    else if (k === 'Delete' || k === 'Backspace') this.avis('Suppr est sans effet ici : la vue ne supprime aucun nœud du graphe.')
+    else if (k === 'Delete' || k === 'Backspace') this.avis('Pour supprimer : clic droit → « Supprimer… », l’agent s’en charge.')
     else traitee = false
     if (traitee) {
       e.preventDefault()
@@ -1303,10 +1306,26 @@ export class VueGraphe {
   // ─── Menu contextuel ───────────────────────────────────────────────────────
 
   private ouvrirMenu(c: Cible, sx: number, sy: number): void {
-    type Article = { libelle: string; raccourci?: string; action?: () => void; inactif?: string } | 'sep' | { couleurs: string }
+    type Article = { libelle: string; raccourci?: string; action?: () => void; inactif?: string; garder?: boolean } | 'sep'
+      | { couleurs: string }
       | { format: string }
     const articles: Article[] = []
     let titre = ''
+    // « Supprimer… » : prépare la demande à l'agent dans le champ du menu ; l'utilisateur la relit et l'envoie.
+    let champ: HTMLTextAreaElement | null = null
+    const sansAgent = this.options.surDemander && this.options.destinataire?.() ? undefined : 'aucun agent : ouvre une conversation'
+    const sansEcriture = this.lectureSeule ?? (this.projetId ? undefined : 'aucun espace ouvert')
+    const demanderSuppression = (libelle: string, texte: string): Article => ({
+      libelle,
+      inactif: sansAgent,
+      garder: true,
+      action: () => {
+        if (!champ) return
+        champ.value = texte
+        champ.focus()
+        champ.setSelectionRange(texte.length, texte.length)
+      },
+    })
     if (c.genre === 'bloc' || c.genre === 'renvoi') {
       const id = c.id
       const b = this.base.blocs.get(id)!
@@ -1338,6 +1357,19 @@ export class VueGraphe {
         articles.push({ libelle: 'Voir le fichier', raccourci: 'double-clic', action: () => this.ouvrirDocument(id) })
       } else articles.push({ libelle: 'Ouvrir la fiche', raccourci: 'double-clic', action: () => this.options.surOuvrir(b.noeud) })
       articles.push({ libelle: 'Cadrer la sélection', raccourci: 'F', action: () => this.cadrerSelection() })
+      if (!b.figure && !b.document) {
+        articles.push('sep')
+        articles.push(b.noeud.type === 'decision'
+          ? { libelle: 'Écrire une démonstration…', inactif: 'une décision ne se démontre pas' }
+          : { libelle: 'Écrire une démonstration…', inactif: sansEcriture, action: () => this.ecrireDemonstration(id) })
+        const n = [...this.selection].filter((s) => this.base.blocs.get(s)?.noeud && !this.base.blocs.get(s)!.figure && !this.base.blocs.get(s)!.document).length
+        articles.push(demanderSuppression(
+          n > 1 ? `Supprimer ces ${n} nœuds…` : 'Supprimer ce nœud…',
+          n > 1
+            ? 'Supprime ces nœuds du graphe (et ce qui en dépend).'
+            : 'Supprime ce nœud du graphe (et ce qui en dépend).',
+        ))
+      }
     } else if (c.genre === 'titre' || c.genre === 'cadre' || c.genre === 'fonction') {
       const g = this.base.cadres.get(c.cadre)!
       titre = `${g.numero} ${g.nom}`
@@ -1346,9 +1378,12 @@ export class VueGraphe {
       articles.push({ libelle: g.replie ? 'Déployer' : 'Réduire en nœud-fonction', raccourci: '▾', action: () => void this.basculerRepli(g.id) })
       articles.push({ libelle: 'Réorganiser le cadre', action: () => void this.executer([{ op: 'reorganiser', groupe: g.id }], 'Réorganiser le cadre') })
       articles.push('sep')
+      articles.push({ libelle: 'Nouveau nœud dans ce cadre…', inactif: sansEcriture, action: () => this.creerNoeud(g.id, sx, sy) })
       articles.push({ libelle: 'Supprimer le cadre (les nœuds restent)', action: () => void this.executer([{ op: 'supprimer_groupe', id: g.id }], 'Supprimer le cadre') })
+      articles.push(demanderSuppression('Supprimer cette partie (cadre et nœuds)…', 'Supprime cette partie du graphe : tout le cadre, ses nœuds et ce qui en dépend.'))
     } else {
       titre = 'Graphe'
+      articles.push({ libelle: 'Nouveau nœud ici…', inactif: sansEcriture, action: () => this.creerNoeud(null, sx, sy) })
       articles.push(this.selection.size
         ? { libelle: 'Nouveau cadre autour de la sélection', raccourci: 'C', action: () => void this.creerCadre() }
         : { libelle: 'Nouveau cadre ici', inactif: 'sélectionne d’abord des nœuds : un cadre vide n’a pas de place' })
@@ -1357,7 +1392,7 @@ export class VueGraphe {
       articles.push({ libelle: 'Cadrer tout', raccourci: 'Origine', action: () => this.cadrerTout() })
     }
     this.menu.innerHTML = `<div class="gr-menu-titre">${echapper(titre)}</div>`
-    const champ = this.champDemande(c, sx, sy)
+    champ = this.champDemande(c, sx, sy)
     for (const a of articles) {
       if (a === 'sep') {
         this.menu.append(element(null, 'hr', 'gr-menu-sep'))
@@ -1406,7 +1441,7 @@ export class VueGraphe {
           b.innerHTML += `<small>${echapper(a.inactif)}</small>`
         }
         b.addEventListener('click', () => {
-          this.fermerMenu()
+          if (!a.garder) this.fermerMenu()
           a.action?.()
         })
       }
@@ -1486,6 +1521,88 @@ export class VueGraphe {
     if (c.genre === 'fonction') return `${cadre(c.cadre)}, réduit en nœud-fonction`
     if (c.genre === 'cadre') return `emplacement vide dans le ${cadre(c.cadre)}, ${cas}`
     return `aucun objet sous le clic : emplacement vide, ${cas}`
+  }
+
+  // ─── Écriture du chercheur : nœuds et démonstrations ──────────────────────────
+
+  /** Nœuds du graphe proposables comme prémisses, avec leur libellé dans la vue. */
+  private candidats(): Candidat[] {
+    return this.graphe.noeuds.map((n) => {
+      const b = this.base.blocs.get(n.id)
+      return { id: n.id, libelle: b ? `${b.libelle} ${b.numero} · ${n.nom}` : n.nom }
+    })
+  }
+
+  /** « Nouveau nœud » : créé par le serveur, puis posé à la case du clic (dans `cadre`) si elle est libre. */
+  private creerNoeud(cadre: string | null, sx: number, sy: number): void {
+    if (!this.peutEcrire()) return
+    const m = this.versMonde(sx, sy)
+    const colonne = Math.floor(m.x / GRILLE.pasX), ligne = Math.floor(m.y / GRILLE.pasY)
+    ouvrirNouveauNoeud(this.scene, {
+      existants: new Set(this.graphe.noeuds.map((n) => n.id)),
+      cadre: cadre ? this.base.cadres.get(cadre)?.nom ?? cadre : null,
+      enregistrer: async (noeud) => {
+        try {
+          await api.creerNoeud(this.projetId!, { ...noeud, groupe: cadre ?? '' })
+        } catch (e) {
+          return e instanceof RefusVue ? e.message : `Échec : ${e instanceof Error ? e.message : String(e)}`
+        }
+        try {
+          await api.organiserVue(this.projetId!, [{ op: 'placer', noeud: noeud.id, colonne, ligne, groupe: cadre ?? '' }])
+        } catch {
+          // Case prise : le nœud garde la place que le serveur lui a trouvée.
+        }
+        await this.options.recharger()
+        this.selection.clear()
+        this.selection.add(noeud.id)
+        this.avis(`Nœud créé : ${noeud.nom}. Clic droit → « Écrire une démonstration… » pour le démontrer.`)
+        return null
+      },
+    })
+  }
+
+  /** « Écrire une démonstration » du nœud `id` ; les autres nœuds sélectionnés sont proposés comme prémisses. */
+  private ecrireDemonstration(id: string): void {
+    if (!this.peutEcrire()) return
+    const noeud = this.graphe.noeuds.find((n) => n.id === id)
+    if (!noeud) return
+    const candidats = this.candidats()
+    const conclusion = candidats.find((c) => c.id === id)!
+    const enregistrer = async (d: Parameters<typeof api.ajouterDemonstration>[1]): Promise<string | null> => {
+      try {
+        await api.ajouterDemonstration(this.projetId!, d)
+      } catch (e) {
+        return e instanceof RefusVue ? e.message : `Échec : ${e instanceof Error ? e.message : String(e)}`
+      }
+      await this.options.recharger()
+      return null
+    }
+    const destinataire = this.options.destinataire?.() ?? null
+    ouvrirNouvelleDemonstration(this.scene, {
+      conclusion,
+      premisses: [...this.selection].filter((s) => s !== id),
+      candidats,
+      nomsPris: new Set(noeud.demonstrations.map((d) => d.nom_demonstration)),
+      enregistrer: async (d) => {
+        const refus = await enregistrer(d)
+        if (refus === null) this.avis('Démonstration enregistrée, « à vérifier ».')
+        return refus
+      },
+      soumettre: this.options.surDemander && destinataire
+        ? async (d) => {
+          const refus = await enregistrer(d)
+          if (refus !== null) return refus
+          const premisses = d.justifie_par.map((p) => `\`${p}\``).join(', ') || 'aucune'
+          const ok = await this.options.surDemander!(
+            `[Démonstration soumise par le chercheur : nœud \`${id}\` (${conclusion.libelle}), démonstration `
+            + `« ${d.nom_demonstration} », prémisses ${premisses}]\n\n`
+            + 'Voici ma démonstration : fais-la vérifier (avec Lean si possible) et dis-moi ce que tu en penses.',
+          )
+          this.avis(ok ? `Démonstration enregistrée et soumise à ${destinataire}.` : 'Démonstration enregistrée, mais non soumise : voir la conversation.')
+          return null
+        }
+        : null,
+    })
   }
 
   private fermerMenu(): void {

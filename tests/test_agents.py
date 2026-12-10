@@ -135,9 +135,10 @@ def test_verifier_rejuge_les_cas_douteux_et_isole_les_erreurs(monkeypatch):
         if noeud == "casse":
             raise RuntimeError("panne")
         confiance = 0.5 if noeud == "douteux" and modele == "gpt-6-luna" else 0.95
-        return Verdict("valide", confiance, "ok", modele)
+        return Verdict("valide", confiance, "ok", modele), None
 
     monkeypatch.setattr(verificateur, "juger", juger)
+    monkeypatch.setattr(verificateur.lean, "disponible", lambda: False)
     notes: list[dict] = []
     monkeypatch.setattr(ecriture, "noter_demonstration", lambda **champs: notes.append(champs))
 
@@ -164,6 +165,58 @@ def test_verifier_rejuge_les_cas_douteux_et_isole_les_erreurs(monkeypatch):
     titres = {r.get("titre") for r in recits if r["type"] == "juge"}
     assert titres == {"SUR · Directe", "DOUTEUX · Directe", "CASSE · Directe"}
     assert {"type": "erreur", "cle": "casse/Directe", "message": "panne"} in recits
+
+
+def test_verifier_avec_lean_corrige_puis_rend_valide_et_garde_la_preuve(monkeypatch):
+    monkeypatch.setattr(lecture, "lister_demonstrations", lambda _projet: [_demo("thm", [])])
+    monkeypatch.setattr(lecture, "lister_noeuds", lambda _projet: [_noeud("thm")])
+    monkeypatch.setattr(verificateur, "AsyncCodex", _FauxCodex)
+
+    async def connecter(_):
+        return None
+
+    monkeypatch.setattr(agent, "_connecter", connecter)
+
+    async def juger(_codex, _texte, modele, _effort):
+        return Verdict("valide", 0.9, "ok", modele, lean="theorem t : 1 + 1 = 3 := by norm_num"), "thread"
+
+    corrections: list[str] = []
+
+    async def tour(thread, texte, modele, _effort):
+        assert thread == "thread"
+        corrections.append(texte)
+        return Verdict("valide", 0.9, "ok", modele, lean="theorem t : 1 + 1 = 2 := by norm_num")
+
+    async def compiler(code):
+        ok = "= 2" in code
+        return verificateur.lean.ResultatLean(ok, "" if ok else "error: norm_num failed")
+
+    monkeypatch.setattr(verificateur, "juger", juger)
+    monkeypatch.setattr(verificateur, "tour", tour)
+    monkeypatch.setattr(verificateur.lean, "disponible", lambda: True)
+    monkeypatch.setattr(verificateur.lean, "compiler", compiler)
+    notes: list[dict] = []
+    monkeypatch.setattr(ecriture, "noter_demonstration", lambda **champs: notes.append(champs))
+    recits: list[dict] = []
+
+    async def raconter(evenement):
+        recits.append(evenement)
+
+    monkeypatch.setattr(lecture, "charger_etat_vue", lambda _projet: (_ for _ in ()).throw(RuntimeError("hors ligne")))
+    [resultat] = asyncio.run(verificateur.verifier("p1", [], raconter))
+
+    assert len(corrections) == 1 and "norm_num failed" in corrections[0]
+    assert resultat["lean_verifie"] and resultat["confiance"] == 1.0 and resultat["validite"] == "valide"
+    assert notes[0]["lean"] == "theorem t : 1 + 1 = 2 := by norm_num"
+    assert [(r["ok"], r["essai"]) for r in recits if r["type"] == "lean"] == [(False, 1), (True, 2)]
+    # Le modèle de recours n'est pas appelé : Lean fait foi.
+    assert [r["etape"] for r in recits if r["type"] == "verdict"] == ["juge"]
+
+
+def test_verdict_sans_preuve_lean_compilee_reste_celui_du_juge():
+    verdict = Verdict("valide", 0.7, "ok", "m", lean="theorem t : True := trivial")
+    refuse = verificateur.apres_lean(verdict, verificateur.lean.ResultatLean(False, "error"))
+    assert (refuse.validite, refuse.confiance, refuse.lean_verifie) == ("valide", 0.7, False)
 
 
 # ── Bunker ───────────────────────────────────────────────────────────────────

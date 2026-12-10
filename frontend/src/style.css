@@ -1204,6 +1204,39 @@ body.sessions-repliees .deplier-sessions {
   margin-top: 0.6rem;
 }
 
+/* Démonstration vérifiée par Lean 4 : badge vert, et la preuve formelle repliée sous la démonstration. */
+.badge-lean {
+  display: inline-block;
+  padding: 0 0.35rem;
+  border-radius: 3px;
+  background: #e8f5ec;
+  color: #1a7f37;
+  font-size: 0.78em;
+  font-weight: 600;
+  font-style: normal;
+}
+
+.preuve-lean {
+  margin-top: 0.5rem;
+}
+
+.preuve-lean summary {
+  cursor: pointer;
+  font-weight: 400;
+  font-size: 0.85em;
+  color: var(--texte-2, #555);
+}
+
+.preuve-lean pre {
+  max-height: 22rem;
+  overflow: auto;
+  padding: 0.5rem 0.6rem;
+  background: #f6f8f7;
+  border-left: 2px solid #1a7f37;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
 .preuve p.preuve-titre {
   margin-bottom: 0.3rem;
 }

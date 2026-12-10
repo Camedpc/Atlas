@@ -25,6 +25,8 @@ Action = Literal[
     "vue",
     "figure",
     "document",
+    "suppression_noeud",
+    "suppression_demonstration",
 ]
 
 TypeNoeud = Literal[
@@ -77,6 +79,8 @@ class Demonstration(BaseModel):
     validite: Validite
     confiance: float | None = None
     """Probabilité (0 à 1) que le verdict du vérificateur soit juste ; vide tant qu'elle n'est pas jugée."""
+    lean: str | None = None
+    """Preuve Lean 4 (Mathlib) qui a compilé sans `sorry` ; vide tant que Lean ne l'a pas vérifiée."""
     auteur: str
     cree_le: datetime
     modifie_le: datetime
@@ -174,6 +178,8 @@ class Arete(BaseModel):
     cible: str
     nom_demonstration: str
     validite: Validite
+    lean: bool = False
+    """Vrai si la démonstration a été vérifiée par Lean 4."""
 
 
 class Graphe(BaseModel):

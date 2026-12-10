@@ -10,7 +10,8 @@ passe (sous-problèmes), ce qu'on confronte à l'expérience, ce qu'on a abandon
 
 Le graphe appartient au projet : il contient souvent déjà le raisonnement que ton rapport prolonge ou modifie.
 Par défaut, tu le **complètes** ; tu ne poses un raisonnement séparé que si l'orchestrateur te le demande
-explicitement. Aucun outil ne supprime un nœud : un doublon reste pour toujours.
+explicitement. Ne crée pas de doublon : `supprimer_noeuds` existe, mais tu ne supprimes que ce que tu viens de
+créer par erreur, ou ce que l'orchestrateur te demande de supprimer.
 
 - Réutilise par id tout nœud existant dont l'énoncé vaut encore (définitions, lois, hypothèses, résultats qui ne
   dépendent pas de ce qui change), même si le rapport le reformule.

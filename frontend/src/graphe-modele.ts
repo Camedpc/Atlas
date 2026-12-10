@@ -139,6 +139,8 @@ export interface Lien {
   /** decision : d'une décision vers un nœud d'une option retenue ; ecartee : vers celui d'une option écartée. */
   role: RoleLien
   validite: Validite
+  /** Une démonstration valide de ce couple a une preuve Lean 4 qui compile : la flèche est verte. */
+  lean?: boolean
   /** Lien de document (gris, nommé) ; absent pour une prémisse. */
   relation?: RelationDocument
   /** Polyligne orthogonale x0, y0, x1, y1… */
@@ -467,7 +469,9 @@ export function construireModele(graphe: Graphe, vue: Vue, surcharges?: Map<stri
   for (const b of blocs.values()) representant.set(b.id, b.cache ? CLE_FONCTION + b.cache : b.id)
 
   // Arêtes : rôle le plus fort par couple (prémisse, conclusion).
-  const couples = new Map<string, { p: string; n: string; role: keyof typeof FORCE_ROLE; validite: Validite }>()
+  const couples = new Map<
+    string, { p: string; n: string; role: keyof typeof FORCE_ROLE; validite: Validite; lean: boolean }
+  >()
   for (const n of graphe.noeuds) {
     for (const d of n.demonstrations) {
       for (const p of d.justifie_par) {
@@ -475,7 +479,10 @@ export function construireModele(graphe: Graphe, vue: Vue, surcharges?: Map<stri
         const role = d.roles?.[p] ?? 'principale'
         const cle = `${p}\u0000${n.id}`
         const avant = couples.get(cle)
-        if (!avant || FORCE_ROLE[role] > FORCE_ROLE[avant.role]) couples.set(cle, { p, n: n.id, role, validite: d.validite })
+        const lean = d.validite === 'valide' && !!d.lean
+        if (!avant || FORCE_ROLE[role] > FORCE_ROLE[avant.role]) {
+          couples.set(cle, { p, n: n.id, role, validite: d.validite, lean: lean || !!avant?.lean })
+        } else if (lean) avant.lean = true
       }
     }
   }
@@ -484,11 +491,12 @@ export function construireModele(graphe: Graphe, vue: Vue, surcharges?: Map<stri
   const entrees = new Map<string, Set<string>>()
   const sorties = new Map<string, Set<string>>()
   const fleches: {
-    de: string; vers: string; sortie: string | null; role: RoleLien; validite: Validite; relation?: RelationDocument
+    de: string; vers: string; sortie: string | null; role: RoleLien; validite: Validite; lean?: boolean
+    relation?: RelationDocument
   }[] = []
   const vues = new Set<string>()
   // Décisions : vers les nœuds de chaque option (retenue l'emporte), comme des prémisses sans démonstration.
-  const pointees: { p: string; n: string; role: RoleLien; validite: Validite }[] = []
+  const pointees: { p: string; n: string; role: RoleLien; validite: Validite; lean?: boolean }[] = []
   for (const b of blocs.values()) {
     if (!b.decision) continue
     for (const [n, retenue] of cibles(b.decision, 'noeuds')) {
@@ -496,7 +504,7 @@ export function construireModele(graphe: Graphe, vue: Vue, surcharges?: Map<stri
       pointees.push({ p: b.id, n, role: retenue ? 'decision' : 'ecartee', validite: 'valide' })
     }
   }
-  for (const { p, n, role, validite } of [...couples.values(), ...pointees]) {
+  for (const { p, n, role, validite, lean } of [...couples.values(), ...pointees]) {
     if (role === 'technique' || role === 'contexte') {
       const b = blocs.get(n)!
       if (!b.cache) b.renvois.push(p)
@@ -508,7 +516,7 @@ export function construireModele(graphe: Graphe, vue: Vue, surcharges?: Map<stri
     const cle = `${de}\u0000${vers}\u0000${sortie ?? ''}`
     if (vues.has(cle)) continue
     vues.add(cle)
-    fleches.push({ de, vers, sortie, role, validite })
+    fleches.push({ de, vers, sortie, role, validite, lean })
     if (vers.startsWith(CLE_FONCTION)) (entrees.get(vers) ?? entrees.set(vers, new Set()).get(vers)!).add(de)
     if (sortie) (sorties.get(de) ?? sorties.set(de, new Set()).get(de)!).add(sortie)
   }
@@ -641,7 +649,10 @@ export function construireModele(graphe: Graphe, vue: Vue, surcharges?: Map<stri
         y0 = Math.min(y0, pts[i + 1]!)
         y1 = Math.max(y1, pts[i + 1]!)
       }
-      liens.push({ de: f.de, vers, role: f.role, validite: f.validite, relation: f.relation, points: pts, bbox: { x0, y0, x1, y1 } })
+      liens.push({
+        de: f.de, vers, role: f.role, validite: f.validite, lean: f.lean, relation: f.relation, points: pts,
+        bbox: { x0, y0, x1, y1 },
+      })
     })
   }
 

@@ -57,7 +57,13 @@ def assembler(noeuds: Iterable[LigneNoeud], demonstrations: Iterable[Demonstrati
             Noeud(**n.model_dump(), statut=statuts[n.id], demonstrations=par_noeud[n.id]) for n in noeuds
         ],
         aretes=[
-            Arete(source=p, cible=d.noeud_id, nom_demonstration=d.nom_demonstration, validite=d.validite)
+            Arete(
+                source=p,
+                cible=d.noeud_id,
+                nom_demonstration=d.nom_demonstration,
+                validite=d.validite,
+                lean=bool(d.lean),
+            )
             for d in demonstrations
             for p in d.justifie_par
         ],

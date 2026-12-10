@@ -265,6 +265,55 @@ def poser_graphe(
 
 
 @serveur.tool()
+def supprimer_noeuds(ids: list[str] | None = None, cadre: str = "", raison: str = "") -> str:
+    """Supprime des nœuds du graphe, définitivement (le journal garde leur trace). À n'utiliser que si
+    l'utilisateur le demande (ex. clic droit « supprime cette partie ») ou pour retirer un doublon que tu viens de
+    créer.
+
+    - ids : les nœuds à supprimer ;
+    - cadre : id d'un cadre de la vue (lire_vue) : supprime tous les nœuds qu'il contient, sous-cadres compris,
+      puis le cadre lui-même ;
+    - raison : pourquoi, en une phrase (gardée dans le journal).
+
+    En cascade : leurs démonstrations, figures, cases et étiquettes ; les démonstrations d'autres nœuds qui les
+    citent en prémisse (ces nœuds restent, et redeviennent ouverts s'ils n'ont plus d'autre démonstration) ; leurs
+    liens vers des documents ; leur place dans les alternatives des décisions. Le résultat liste tout ce qui est
+    tombé : dis-le à l'utilisateur."""
+    projet_id = _projet()
+    cibles = list(ids or [])
+    cadres: list[str] = []
+    if cadre:
+        etat = lecture.charger_etat_vue(projet_id)
+        cibles += ecriture.noeuds_du_cadre(etat, cadre)
+        cadres = ecriture.sous_cadres(etat, cadre)
+    resultat = (
+        ecriture.supprimer_noeuds(projet_id=projet_id, ids=cibles, auteur=AUTEUR, raison=raison or None)
+        if cibles
+        else {"supprimes": []}
+    )
+    if cadres:
+        ecriture.organiser_vue(
+            projet_id=projet_id, operations=[{"op": "supprimer_groupe", "id": c} for c in cadres], auteur=AUTEUR
+        )
+        resultat["cadres_supprimes"] = cadres
+    return json.dumps({"ok": True, **resultat}, ensure_ascii=False)
+
+
+@serveur.tool()
+def supprimer_demonstration(noeud_id: str, nom_demonstration: str, raison: str = "") -> str:
+    """Supprime une démonstration (une liaison) sans toucher aux nœuds : le nœud redevient ouvert s'il n'en a pas
+    d'autre. Le journal garde son texte."""
+    ecriture.supprimer_demonstration(
+        projet_id=_projet(),
+        noeud_id=noeud_id,
+        nom_demonstration=nom_demonstration,
+        auteur=AUTEUR,
+        raison=raison or None,
+    )
+    return json.dumps({"ok": True, "noeud_id": noeud_id, "nom_demonstration": nom_demonstration})
+
+
+@serveur.tool()
 def lire_vue() -> str:
     """La vue du graphe telle que l'utilisateur la voit : cadres (imbriqués), et pour chaque nœud sa case
     [colonne,ligne], son type, son statut, ses prémisses avec leur rôle et ses étiquettes. Les colonnes vont des

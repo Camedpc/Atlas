@@ -11,7 +11,7 @@ from typing import Any
 
 from . import decisions, documents, figures, figures3d, lecture, vue
 from .client import supabase
-from .modeles import Action, TypeNoeud, Validite
+from .modeles import Action, Demonstration, LigneNoeud, TypeNoeud, Validite
 
 MOTIF_ID = re.compile(r"^[a-z0-9_]+$")
 
@@ -130,9 +130,11 @@ def ajouter_demonstration(
     demonstration: str,
     auteur: str,
     roles: dict[str, str] | None = None,
+    signataire: str = "ia",
 ) -> dict:
-    """Toute démonstration écrite par un agent démarre « à vérifier ». `roles` donne le rôle des prémisses non
-    principales ; un nœud qui n'a pas été placé à la main se replace ensuite à droite de ses prémisses."""
+    """Toute démonstration démarre « à vérifier ». `roles` donne le rôle des prémisses non principales ; un nœud
+    qui n'a pas été placé à la main se replace ensuite à droite de ses prémisses. `signataire` est l'auteur affiché
+    de la démonstration : « ia », ou le chercheur quand il l'écrit lui-même dans la vue."""
     premisses = normaliser_premisses(noeud_id, justifie_par)
     try:
         roles = vue.valider_roles(premisses, roles)
@@ -166,7 +168,7 @@ def ajouter_demonstration(
         "roles": roles,
         "demonstration": demonstration,
         "validite": "a_verifier",
-        "auteur": "ia",
+        "auteur": signataire,
     }
     supabase().table("demonstrations").insert(ligne).execute()
     _journaliser(
@@ -193,12 +195,14 @@ def noter_demonstration(
     confiance: float,
     justification: str,
     auteur: str,
+    lean: str | None = None,
 ) -> dict:
-    """Verdict du vérificateur ; la justification va dans le journal."""
+    """Verdict du vérificateur ; la justification va dans le journal. `lean` : la preuve Lean 4 qui a compilé (un
+    nouveau verdict sans preuve Lean efface l'ancienne)."""
     demonstration = (
         supabase()
         .table("demonstrations")
-        .select("validite, confiance")
+        .select("validite, confiance, lean")
         .eq("projet_id", projet_id)
         .eq("noeud_id", noeud_id)
         .eq("nom_demonstration", nom_demonstration)
@@ -207,7 +211,7 @@ def noter_demonstration(
     )
     if not demonstration:
         raise ErreurGraphe(f"Démonstration inexistante : {noeud_id} / {nom_demonstration}.")
-    apres = {"validite": validite, "confiance": confiance}
+    apres = {"validite": validite, "confiance": confiance, "lean": lean}
     (
         supabase()
         .table("demonstrations")
@@ -228,6 +232,154 @@ def noter_demonstration(
         raison=justification,
     )
     return apres
+
+
+def planifier_suppression(
+    ids: list[str], noeuds: list[LigneNoeud], demonstrations: list[Demonstration]
+) -> tuple[list[Demonstration], dict[str, dict]]:
+    """Ce qu'entraîne la suppression des nœuds `ids` (fonction pure) : les démonstrations d'autres nœuds qui citent
+    l'un d'eux (elles tombent avec lui), et les décisions dont une alternative pointe vers l'un d'eux (id de la
+    décision → details sans ces nœuds)."""
+    retires = set(ids)
+    if inconnus := [i for i in ids if i not in {n.id for n in noeuds}]:
+        raise ErreurGraphe(f"Nœuds inexistants : {', '.join(inconnus)}. lire_graphe donne les ids.")
+    dependantes = [
+        d for d in demonstrations if d.noeud_id not in retires and retires.intersection(d.justifie_par)
+    ]
+    decisions_a_revoir: dict[str, dict] = {}
+    for n in noeuds:
+        if n.id in retires or n.type != "decision" or not isinstance(n.details, dict):
+            continue
+        alternatives = n.details.get("alternatives") or []
+        if not any(retires.intersection(a.get("noeuds") or []) for a in alternatives):
+            continue
+        decisions_a_revoir[n.id] = {
+            **n.details,
+            "alternatives": [
+                {**a, "noeuds": [c for c in a["noeuds"] if c not in retires]} if a.get("noeuds") else a
+                for a in alternatives
+            ],
+        }
+    return dependantes, decisions_a_revoir
+
+
+def sous_cadres(etat: vue.EtatVue, cadre: str) -> list[str]:
+    """Le cadre et tous ses sous-cadres, les plus profonds d'abord (fonction pure)."""
+    if cadre not in etat.groupes:
+        raise ErreurGraphe(f"Cadre inexistant : {cadre}. lire_vue donne les cadres.")
+    niveaux = [[cadre]]
+    while enfants := [g.id for g in etat.groupes.values() if g.parent_id in niveaux[-1]]:
+        niveaux.append(enfants)
+    return [c for niveau in reversed(niveaux) for c in niveau]
+
+
+def noeuds_du_cadre(etat: vue.EtatVue, cadre: str) -> list[str]:
+    """Nœuds (pas figures ni documents) rangés dans le cadre ou dans un de ses sous-cadres (fonction pure)."""
+    cadres = set(sous_cadres(etat, cadre))
+    return sorted(
+        i
+        for i, p in etat.placements.items()
+        if p.groupe_id in cadres and not i.startswith((vue.PREFIXE_FIGURE, vue.PREFIXE_DOCUMENT))
+    )
+
+
+def supprimer_demonstration(
+    *, projet_id: str, noeud_id: str, nom_demonstration: str, auteur: str, raison: str | None = None
+) -> None:
+    """Supprime une démonstration ; le journal garde son texte. Le nœud reste (ouvert s'il n'en a plus d'autre)."""
+    lignes = (
+        supabase()
+        .table("demonstrations")
+        .select("*")
+        .eq("projet_id", projet_id)
+        .eq("noeud_id", noeud_id)
+        .eq("nom_demonstration", nom_demonstration)
+        .execute()
+        .data
+    )
+    if not lignes:
+        raise ErreurGraphe(f"Démonstration inexistante : {noeud_id} / {nom_demonstration}. lire_noeud les donne.")
+    _supprimer_demonstrations(projet_id, [Demonstration.model_validate(lignes[0])], auteur, raison)
+
+
+def _supprimer_demonstrations(projet_id: str, liste: list[Demonstration], auteur: str, raison: str | None) -> None:
+    for d in liste:
+        (
+            supabase()
+            .table("demonstrations")
+            .delete()
+            .eq("projet_id", projet_id)
+            .eq("noeud_id", d.noeud_id)
+            .eq("nom_demonstration", d.nom_demonstration)
+            .execute()
+        )
+        _journaliser(
+            "suppression_demonstration",
+            projet_id=projet_id,
+            auteur=auteur,
+            noeud_id=d.noeud_id,
+            nom_demonstration=d.nom_demonstration,
+            avant=d.model_dump(mode="json"),
+            apres=None,
+            raison=raison,
+        )
+
+
+def supprimer_noeuds(*, projet_id: str, ids: list[str], auteur: str, raison: str | None = None) -> dict:
+    """Supprime des nœuds en cascade : leurs démonstrations, leurs figures, leur case et leurs étiquettes, les
+    démonstrations d'autres nœuds qui les citent (ces nœuds restent, ouverts s'ils n'ont plus de démonstration), leurs
+    liens vers des documents et leur place dans les décisions. Le journal garde tout ce qui a été retiré."""
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        raise ErreurGraphe("Aucun nœud à supprimer : donne leurs ids.")
+    noeuds = lecture.lister_noeuds(projet_id)
+    demonstrations = lecture.lister_demonstrations(projet_id)
+    dependantes, a_revoir = planifier_suppression(ids, noeuds, demonstrations)
+    par_id = {n.id: n for n in noeuds}
+
+    _supprimer_demonstrations(projet_id, dependantes, auteur, raison or "prémisse supprimée")
+    for decision_id, details in a_revoir.items():
+        avant = par_id[decision_id].details
+        supabase().table("noeuds").update({"details": details}).eq("projet_id", projet_id).eq(
+            "id", decision_id
+        ).execute()
+        _journaliser(
+            "modification_noeud",
+            projet_id=projet_id,
+            auteur=auteur,
+            noeud_id=decision_id,
+            avant={"details": avant},
+            apres={"details": details},
+            raison="nœud supprimé",
+        )
+    figures_retirees = [
+        vue.PREFIXE_FIGURE + f["id"]
+        for f in supabase().table("figures").select("id").eq("projet_id", projet_id).in_("noeud_id", ids).execute().data
+    ]
+    bouts = [*ids, *figures_retirees]
+    liens = supabase().table("liens_documents")
+    liens.delete().eq("projet_id", projet_id).in_("de", bouts).execute()
+    liens.delete().eq("projet_id", projet_id).in_("vers", bouts).execute()
+
+    for i in ids:
+        propres = [d.model_dump(mode="json") for d in demonstrations if d.noeud_id == i]
+        # Démonstrations, figures, case et étiquettes du nœud partent avec lui (on delete cascade).
+        supabase().table("noeuds").delete().eq("projet_id", projet_id).eq("id", i).execute()
+        _journaliser(
+            "suppression_noeud",
+            projet_id=projet_id,
+            auteur=auteur,
+            noeud_id=i,
+            avant={**par_id[i].model_dump(mode="json"), "demonstrations": propres},
+            apres=None,
+            raison=raison,
+        )
+    return {
+        "supprimes": ids,
+        "demonstrations_tombees": [f"{d.noeud_id} / {d.nom_demonstration}" for d in dependantes],
+        "decisions_modifiees": list(a_revoir),
+        "figures_supprimees": figures_retirees,
+    }
 
 
 # ── Vue du graphe ────────────────────────────────────────────────────────────

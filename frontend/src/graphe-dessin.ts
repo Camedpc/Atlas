@@ -29,6 +29,8 @@ export const PALETTE = {
   surface: '#ffffff',
   accent: '#1c4fa0',
   erreur: '#b42318',
+  /** Liaison vérifiée par Lean 4. */
+  lean: '#1a7f37',
 }
 
 /** Seuils des niveaux de détail (z = px d'écran par px de mise en page). */
@@ -527,16 +529,19 @@ function dessinerLiens(ctx: CanvasRenderingContext2D, e: EtatDessin, vue: Rect, 
   ctx.lineCap = 'butt'
   if (niveau === 'point') {
     // Vue lointaine : toutes les liaisons en un seul trait gris, sans pointes.
-    ctx.strokeStyle = rgba(PALETTE.gris, 0.35)
+    // Celles vérifiées par Lean restent vertes.
     ctx.lineWidth = 0.7
-    ctx.beginPath()
-    for (const l of liens) {
-      if (!coupe(l.bbox, vue)) continue
-      const p = l.points
-      ctx.moveTo(X(p[0]!), Y(p[1]!))
-      for (let i = 2; i < p.length; i += 2) ctx.lineTo(X(p[i]!), Y(p[i + 1]!))
+    for (const verte of [false, true]) {
+      ctx.strokeStyle = verte ? rgba(PALETTE.lean, 0.6) : rgba(PALETTE.gris, 0.35)
+      ctx.beginPath()
+      for (const l of liens) {
+        if (!coupe(l.bbox, vue) || !!l.lean !== verte) continue
+        const p = l.points
+        ctx.moveTo(X(p[0]!), Y(p[1]!))
+        for (let i = 2; i < p.length; i += 2) ctx.lineTo(X(p[i]!), Y(p[i + 1]!))
+      }
+      ctx.stroke()
     }
-    ctx.stroke()
     ctx.restore()
     return
   }
@@ -551,17 +556,21 @@ function dessinerLiens(ctx: CanvasRenderingContext2D, e: EtatDessin, vue: Rect, 
     const estompe = !!e.estompes && (e.estompes.has(l.de) || e.estompes.has(l.vers))
     // Lien de document (« l ») : gris et nommé ; les autres selon leur rôle.
     const genre = l.relation ? 'l' : l.role === 'auxiliaire' ? 'x' : l.role === 'decision' ? 'd' : l.role === 'ecartee' ? 'r' : 'p'
-    const cle = `${accent ? 'a' : genre}|${l.validite === 'invalide' ? 'i' : 'v'}|${estompe && !accent ? 'e' : ''}|${genre}`
+    // Validité : i = invalide (pointillé), g = vérifiée par Lean 4 (verte), v = le reste.
+    const validite = l.validite === 'invalide' ? 'i' : l.lean && l.validite === 'valide' ? 'g' : 'v'
+    const cle = `${accent ? 'a' : genre}|${validite}|${estompe && !accent ? 'e' : ''}|${genre}`
     ;(styles.get(cle) ?? styles.set(cle, []).get(cle)!).push(l)
   }
   // Les liaisons de la lignée en dernier (par-dessus).
   const cles = [...styles.keys()].sort((a, b) => (a[0] === 'a' ? 1 : 0) - (b[0] === 'a' ? 1 : 0))
   for (const cle of cles) {
     const [genre, validite, estompe, sorte] = cle.split('|')
-    const couleur = genre === 'a' ? PALETTE.accent : genre === 'l' ? COULEURS_FIGURE.cadre : genre === 'x' || genre === 'r' ? PALETTE.gris : PALETTE.encre
+    const couleur = genre === 'a' ? PALETTE.accent : genre === 'l' ? COULEURS_FIGURE.cadre
+      : validite === 'g' ? PALETTE.lean : genre === 'x' || genre === 'r' ? PALETTE.gris : PALETTE.encre
     ctx.strokeStyle = rgba(couleur, estompe ? 0.3 : 1)
     // Flèche d'une décision vers une option écartée : tireté gris et croix.
-    ctx.lineWidth = genre === 'a' ? epaisseur + 0.5 : genre === 'x' || genre === 'l' ? Math.max(0.6, epaisseur - 0.15) : epaisseur
+    ctx.lineWidth = genre === 'a' ? epaisseur + 0.5 : genre === 'x' || genre === 'l' ? Math.max(0.6, epaisseur - 0.15)
+      : validite === 'g' ? epaisseur + 0.3 : epaisseur
     ctx.setLineDash(sorte === 'r' ? [3, 3] : validite === 'i' ? [1, 2.2] : [])
     ctx.beginPath()
     for (const l of styles.get(cle)!) {
