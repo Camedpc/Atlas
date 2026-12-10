@@ -927,6 +927,10 @@
   margin-bottom: 9px;
 }
 
+.gr-champ[hidden] {
+  display: none;
+}
+
 .gr-champ > span:first-child {
   font-weight: 500;
   color: #3f3f46;

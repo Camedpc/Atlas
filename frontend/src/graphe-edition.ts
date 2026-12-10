@@ -63,14 +63,24 @@ function dialogue(parent: HTMLElement, titre: string): { boite: HTMLFormElement;
   const erreur = document.createElement('p')
   erreur.className = 'gr-dialogue-erreur'
   erreur.hidden = true
-  const fermer = () => voile.remove()
+  const echap = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    e.stopPropagation()
+    fermer()
+  }
+  const fermer = () => {
+    voile.remove()
+    document.removeEventListener('keydown', echap, true)
+  }
+  document.addEventListener('keydown', echap, true)
+  // La fenêtre est dans la scène du graphe, qui écoute souris et clavier : rien ne doit lui parvenir d'ici (sinon un
+  // clic dans la fenêtre sélectionnerait ou déplacerait les nœuds dessous).
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click', 'dblclick', 'contextmenu', 'wheel', 'keydown']) {
+    voile.addEventListener(type, (e) => e.stopPropagation())
+  }
   voile.addEventListener('pointerdown', (e) => {
     if (e.target === voile) fermer()
-  })
-  // La vue du graphe écoute le clavier : rien ne doit lui parvenir pendant la saisie.
-  boite.addEventListener('keydown', (e) => {
-    e.stopPropagation()
-    if (e.key === 'Escape') fermer()
   })
   return { boite, fermer, erreur }
 }
