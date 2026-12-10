@@ -3,20 +3,25 @@
 Chaque jugement est un thread Codex éphémère, sans outils ni recherche web, qui répond en sortie structurée. Le
 modèle économique juge d'abord ; un verdict « invalide » ou peu sûr est rejugé par le modèle de recours, dont le
 verdict fait foi. C'est Python qui écrit le verdict (validite, confiance) et sa justification dans le journal.
+
+Lean 4 : avec son verdict, le juge rédige si possible une preuve Lean 4 (Mathlib) de la liaison. Atlas la compile
+(`lean.py`) ; si Lean la refuse, le même thread reçoit les erreurs et corrige (ATLAS_ESSAIS_LEAN fois au plus). Une
+preuve qui compile rend la démonstration valide avec une confiance de 1, et elle est gardée avec le verdict : la vue
+dessine alors la liaison en vert.
 """
 
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any, Literal
 
-from openai_codex import ApprovalMode, AsyncCodex, Sandbox
+from openai_codex import ApprovalMode, AsyncCodex, AsyncThread, Sandbox
 from openai_codex.types import ReasoningEffort
 
 from .. import decisions, ecriture, lecture, navigation
 from ..modeles import Demonstration, LigneNoeud
-from . import agent, config
+from . import agent, config, lean
 from .consignes import consigne
 
 AUTEUR = "verificateur"
@@ -27,8 +32,9 @@ SCHEMA_VERDICT: dict[str, Any] = {
         "validite": {"type": "string", "enum": ["valide", "invalide"]},
         "confiance": {"type": "number"},
         "justification": {"type": "string"},
+        "lean": {"type": "string"},
     },
-    "required": ["validite", "confiance", "justification"],
+    "required": ["validite", "confiance", "justification", "lean"],
     "additionalProperties": False,
 }
 
@@ -39,6 +45,10 @@ class Verdict:
     confiance: float
     justification: str
     modele: str
+    lean: str = ""
+    """Preuve Lean 4 proposée par le juge (vide s'il n'a pas pu formaliser) ; elle ne compte qu'une fois compilée."""
+    lean_verifie: bool = False
+    """Vrai si Lean a compilé `lean` sans `sorry`."""
 
 
 # ── Fonctions pures ──────────────────────────────────────────────────────────
@@ -68,7 +78,24 @@ def lire_verdict(texte: str | None, modele: str) -> Verdict:
     if donnees.get("validite") not in ("valide", "invalide"):
         raise ValueError(f"Verdict illisible : {texte}")
     confiance = min(1.0, max(0.0, float(donnees["confiance"])))
-    return Verdict(donnees["validite"], confiance, str(donnees.get("justification", "")).strip(), modele)
+    justification = str(donnees.get("justification", "")).strip()
+    return Verdict(donnees["validite"], confiance, justification, modele, lean=str(donnees.get("lean") or "").strip())
+
+
+def apres_lean(verdict: Verdict, resultat: lean.ResultatLean) -> Verdict:
+    """Le verdict une fois la preuve Lean compilée : valide, sûr, et marqué vérifié par Lean."""
+    if not resultat.ok:
+        return replace(verdict, lean_verifie=False)
+    justification = f"{verdict.justification} Preuve vérifiée par Lean 4 (Mathlib).".strip()
+    return replace(verdict, validite="valide", confiance=1.0, justification=justification, lean_verifie=True)
+
+
+def demande_correction(resultat: lean.ResultatLean, essai: int) -> str:
+    return (
+        f"Lean 4 refuse ta preuve (essai {essai}/{config.ESSAIS_LEAN}) :\n\n```\n{resultat.sortie}\n```\n\n"
+        "Corrige le fichier Lean (en entier) et redonne ton verdict au même format. Si la liaison ne se formalise "
+        "pas, laisse `lean` vide."
+    )
 
 
 def a_rejuger(verdict: Verdict, seuil: float) -> bool:
@@ -85,7 +112,8 @@ def a_verifier(demonstrations: list[Demonstration], noeud_ids: list[str]) -> lis
 # ── Jugement ─────────────────────────────────────────────────────────────────
 
 
-async def juger(codex: AsyncCodex, texte: str, modele: str, effort: str) -> Verdict:
+async def juger(codex: AsyncCodex, texte: str, modele: str, effort: str) -> tuple[Verdict, AsyncThread]:
+    """Verdict du juge, et son thread (pour lui renvoyer les erreurs de Lean)."""
     dossier = config.ESPACE_TRAVAIL / ".verificateur"
     dossier.mkdir(parents=True, exist_ok=True)
     thread = await codex.thread_start(
@@ -98,6 +126,10 @@ async def juger(codex: AsyncCodex, texte: str, modele: str, effort: str) -> Verd
         ephemeral=True,
         config={"web_search": "disabled", "project_root_markers": [], "features": {"hooks": False}},
     )
+    return await tour(thread, texte, modele, effort), thread
+
+
+async def tour(thread: AsyncThread, texte: str, modele: str, effort: str) -> Verdict:
     resultat = await thread.run(texte, effort=ReasoningEffort(effort), output_schema=SCHEMA_VERDICT)
     if resultat.status.value != "completed":
         message = resultat.error.message if resultat.error is not None else resultat.status.value
@@ -149,6 +181,7 @@ async def verifier(projet_id: str, noeud_ids: list[str], raconter: Raconter | No
     recours = (juge_recours, config.effort_agent("verificateur_recours", "high"))
     limite = asyncio.Semaphore(config.MAX_VERIFICATIONS)
     noms = titres(demonstrations, noeuds, await _reperes(projet_id) if raconter else {})
+    lean_actif = lean.disponible()
 
     async def dire(evenement: dict[str, Any]) -> None:
         if raconter is not None:
@@ -162,10 +195,25 @@ async def verifier(projet_id: str, noeud_ids: list[str], raconter: Raconter | No
     async with AsyncCodex(config=agent.config_codex()) as codex:
         await agent._connecter(codex)
 
+        async def formaliser(
+            d: Demonstration, verdict: Verdict, thread: AsyncThread, modele: str, effort: str
+        ) -> Verdict:
+            """Compile la preuve Lean du juge ; s'il y en a une et que Lean la refuse, le juge la corrige."""
+            essai = 1
+            while verdict.lean and lean_actif:
+                resultat = await lean.compiler(verdict.lean)
+                await dire({"type": "lean", "cle": cle_demonstration(d), "ok": resultat.ok, "essai": essai})
+                if resultat.ok or essai >= config.ESSAIS_LEAN:
+                    return apres_lean(verdict, resultat)
+                essai += 1
+                verdict = await tour(thread, demande_correction(resultat, essai - 1), modele, effort)
+            return verdict
+
         async def jugement(d: Demonstration, texte: str, etape: str, modele: str, effort: str) -> Verdict:
             base = {"cle": cle_demonstration(d), "etape": etape, "modele": modele}
             await dire({"type": "juge", "titre": noms[base["cle"]], **base})
-            verdict = await juger(codex, texte, modele, effort)
+            verdict, thread = await juger(codex, texte, modele, effort)
+            verdict = await formaliser(d, verdict, thread, modele, effort)
             final = etape == "recours" or not a_rejuger(verdict, config.SEUIL_CONFIANCE)
             await dire({"type": "verdict", **base, **asdict(verdict), "final": final})
             return verdict
@@ -186,6 +234,7 @@ async def verifier(projet_id: str, noeud_ids: list[str], raconter: Raconter | No
                         confiance=verdict.confiance,
                         justification=verdict.justification,
                         auteur=AUTEUR,
+                        lean=verdict.lean if verdict.lean_verifie else None,
                     )
                 except Exception as erreur:
                     await dire({"type": "erreur", "cle": cle_demonstration(d), "message": str(erreur)})

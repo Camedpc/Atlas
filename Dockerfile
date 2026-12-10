@@ -34,6 +34,23 @@ RUN apt-get update \
     && test -x /opt/chrome/chrome-linux64/chrome
 ENV BROWSER_PATH=/opt/chrome/chrome-linux64/chrome
 
+# Lean 4 et Mathlib pour le vérificateur (atlas/orchestrateur/lean.py) : elan dans /opt/elan, et un projet Lake dans
+# /opt/lean_atlas qui dépend de Mathlib, dont on télécharge les fichiers précompilés (plusieurs Go) au lieu de les
+# compiler. Couche placée avant le code d'Atlas : elle n'est refaite que si ces lignes changent.
+ENV ELAN_HOME=/opt/elan \
+    PATH=/opt/elan/bin:$PATH \
+    ATLAS_LEAN_PROJET=/opt/lean_atlas
+RUN curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+       | sh -s -- -y --no-modify-path --default-toolchain none \
+    && cd /opt \
+    && lake +leanprover-community/mathlib4:lean-toolchain new lean_atlas math \
+    && cd /opt/lean_atlas \
+    && lake exe cache get \
+    && printf 'import Mathlib\ntheorem essai (x : ℝ) : 0 ≤ x ^ 2 := by positivity\n' > /tmp/Essai.lean \
+    && lake env lean /tmp/Essai.lean \
+    && rm /tmp/Essai.lean \
+    && chown -R atlas:atlas /opt/elan /opt/lean_atlas
+
 COPY atlas ./atlas
 COPY api ./api
 

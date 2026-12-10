@@ -157,10 +157,12 @@ function afficherDetail(n: Noeud | null) {
     ${n.demonstrations
       .map(
         (d) => `<details class="demo" open>
-          <summary>${echapper(d.nom_demonstration)} · <em>${LIBELLES_VALIDITE[d.validite]}</em>${
+          <summary>${echapper(d.nom_demonstration)} · <em>${LIBELLES_VALIDITE[d.validite]}</em>${d.lean ? ' <span class="badge-lean" title="Vérifiée par Lean 4">Lean ✓</span>' : ''}${
             d.confiance !== null ? ` · ${rendreTex(`c = ${nombre(d.confiance)}`, String(d.confiance))}` : ''} · ${echapper(d.auteur)}</summary>
           <p class="meta">Justifié par : ${liens(d.justifie_par, d.roles)}</p>
           <div class="preuve texte-article"><p class="preuve-titre"><em>Démonstration.</em></p>${rendre(d.demonstration, true)}</div>
+          ${d.lean ? `<details class="preuve-lean"><summary><span class="badge-lean">✓ Lean 4</span> preuve formelle vérifiée</summary>
+            <pre><code>${echapper(d.lean)}</code></pre></details>` : ''}
         </details>`,
       )
       .join('')}`

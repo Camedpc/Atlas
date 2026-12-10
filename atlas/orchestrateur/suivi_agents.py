@@ -280,7 +280,9 @@ class SuiviAgents:
 
         - `debut` (`total`) : le nœud du vérificateur apparaît sous l'agent qui a appelé l'outil ;
         - `juge` (`cle`, `titre`, `etape` = juge ou recours, `modele`) : un juge commence ;
-        - `verdict` (`cle`, `etape`, `modele`, `validite`, `confiance`, `justification`, `final`) : il a jugé ;
+        - `lean` (`cle`, `ok`, `essai`) : Lean 4 a compilé (ou refusé) la preuve formelle du juge ;
+        - `verdict` (`cle`, `etape`, `modele`, `validite`, `confiance`, `justification`, `final`, `lean_verifie`) :
+          il a jugé ;
         - `erreur` (`cle`, `message`) : la démonstration n'a pas pu être jugée ;
         - `fin`.
 
@@ -332,12 +334,20 @@ class SuiviAgents:
                 texte = (
                     f"**{cible.titre}** : {validite}, confiance {_virgule(confiance)} "
                     f"({modele}{', recours' if cible is recours else ''})"
+                    + (" · **vérifiée par Lean 4**" if evenement.get("lean_verifie") else "")
                     + (f"\n\n{justification}" if justification else "")
                 )
                 messages.append((cible.chemin, texte))
                 if evenement.get("final", True):
                     v.verdicts[cle] = validite
                     messages.append((v.chemin, texte))
+            case "lean":
+                cible = recours if recours is not None and recours.etat not in ETATS_FINIS else juge
+                if cible is not None:
+                    essai = int(evenement.get("essai") or 1)
+                    cible.outil = "Lean 4"
+                    cible.activite = "Preuve Lean compilée" if evenement.get("ok") else f"Lean refuse (essai {essai})"
+                    cible.depuis = maintenant
             case "erreur":
                 message = str(evenement.get("message") or "erreur inconnue")
                 for a in (recours, juge):

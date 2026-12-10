@@ -2,14 +2,14 @@
 
 import asyncio
 import mimetypes
-from typing import Any
+from typing import Any, get_args
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from .. import conversations, ecriture, projets
-from ..modeles import Projet
+from ..modeles import Projet, TypeNoeud
 from . import bunker, config
 from .fichiers import CheminInterdit, arborescence, fichier_du_projet
 from .gestionnaire import gestionnaire
@@ -97,6 +97,72 @@ def organiser_vue(projet_id: str, corps: OperationsVue) -> dict:
     try:
         return ecriture.organiser_vue(
             projet_id=projet_id, operations=corps.operations, auteur=config.UTILISATEUR, essai=corps.essai
+        )
+    except ecriture.ErreurGraphe as e:
+        raise HTTPException(422, str(e)) from None
+
+
+# ── Graphe écrit par le chercheur ────────────────────────────────────────────
+
+TYPES = get_args(TypeNoeud)
+
+
+class NouveauNoeud(BaseModel):
+    id: str = Field(min_length=1, max_length=80)
+    nom: str = Field(min_length=1, max_length=200)
+    enonce: str = Field(min_length=1, max_length=20000)
+    admis: bool = False
+    raison_admis: str = ""
+    type: str = ""
+    groupe: str = ""
+
+
+@routeur.post("/{projet_id}/noeuds", status_code=201)
+def creer_noeud(projet_id: str, corps: NouveauNoeud) -> dict:
+    """Le chercheur crée un nœud depuis la vue ; il est placé comme ceux des agents."""
+    _projet(projet_id)
+    if corps.type and corps.type not in TYPES:
+        raise HTTPException(422, f"Type inconnu « {corps.type} » : {', '.join(TYPES)}.")
+    if corps.type == "decision":
+        raise HTTPException(422, "Une décision se pose avec ses alternatives : demande-la à l'agent.")
+    try:
+        return ecriture.creer_noeud(
+            projet_id=projet_id,
+            id=corps.id,
+            nom=corps.nom.strip(),
+            enonce=corps.enonce.strip(),
+            admis=corps.admis,
+            auteur=config.UTILISATEUR,
+            raison=corps.raison_admis.strip() or None,
+            type=corps.type or None,
+            groupe=corps.groupe or None,
+        )
+    except ecriture.ErreurGraphe as e:
+        raise HTTPException(422, str(e)) from None
+
+
+class NouvelleDemonstration(BaseModel):
+    noeud_id: str
+    nom_demonstration: str = Field(min_length=1, max_length=200)
+    justifie_par: list[str] = []
+    demonstration: str = Field(min_length=1, max_length=50000)
+    roles: dict[str, str] | None = None
+
+
+@routeur.post("/{projet_id}/demonstrations", status_code=201)
+def ajouter_demonstration(projet_id: str, corps: NouvelleDemonstration) -> dict:
+    """Le chercheur écrit une démonstration entre des nœuds ; elle démarre « à vérifier », signée de son nom."""
+    _projet(projet_id)
+    try:
+        return ecriture.ajouter_demonstration(
+            projet_id=projet_id,
+            noeud_id=corps.noeud_id,
+            nom_demonstration=corps.nom_demonstration.strip(),
+            justifie_par=corps.justifie_par,
+            demonstration=corps.demonstration.strip(),
+            auteur=config.UTILISATEUR,
+            roles=corps.roles,
+            signataire=config.UTILISATEUR,
         )
     except ecriture.ErreurGraphe as e:
         raise HTTPException(422, str(e)) from None

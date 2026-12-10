@@ -17,7 +17,8 @@ def test_graphe_et_noeud(monkeypatch):
     r = client.get("/api/graphe?projet_id=p1")
     assert r.status_code == 200
     assert len(r.json()["noeuds"]) == 2
-    assert r.json()["aretes"][0] == {"source": "ax", "cible": "thm", "nom_demonstration": "d", "validite": "valide"}
+    arete = {"source": "ax", "cible": "thm", "nom_demonstration": "d", "validite": "valide", "lean": False}
+    assert r.json()["aretes"][0] == arete
 
     r = client.get("/api/noeuds/ax?projet_id=p1")
     assert r.status_code == 200

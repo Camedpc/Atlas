@@ -61,6 +61,12 @@ MAX_VERIFICATIONS = int(os.environ.get("ATLAS_MAX_VERIFICATIONS") or 6)
 SEUIL_CONFIANCE = float(os.environ.get("ATLAS_SEUIL_CONFIANCE") or 0.8)
 DELAI_VERIFICATION = int(os.environ.get("ATLAS_DELAI_VERIFICATION") or 1800)
 
+# Lean 4 (vérificateur) : compilations en même temps (`import Mathlib` prend plusieurs Go de mémoire), durée maximale
+# d'une compilation (s), et tentatives du juge pour corriger une preuve que Lean refuse.
+MAX_LEAN = int(os.environ.get("ATLAS_MAX_LEAN") or 2)
+DELAI_LEAN = int(os.environ.get("ATLAS_DELAI_LEAN") or 300)
+ESSAIS_LEAN = int(os.environ.get("ATLAS_ESSAIS_LEAN") or 3)
+
 # Durée maximale (s) du script Python d'une figure 3D, exécuté par Atlas (figure3d.py).
 DELAI_FIGURE3D = int(os.environ.get("ATLAS_DELAI_FIGURE3D") or 120)
 
