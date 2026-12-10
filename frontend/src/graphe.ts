@@ -1362,11 +1362,14 @@ export class VueGraphe {
         articles.push(b.noeud.type === 'decision'
           ? { libelle: 'Écrire une démonstration…', inactif: 'une décision ne se démontre pas' }
           : { libelle: 'Écrire une démonstration…', inactif: sansEcriture, action: () => this.ecrireDemonstration(id) })
-        const n = [...this.selection].filter((s) => this.base.blocs.get(s)?.noeud && !this.base.blocs.get(s)!.figure && !this.base.blocs.get(s)!.document).length
+        const choisis = [...this.selection].filter((s) => {
+          const x = this.base.blocs.get(s)
+          return !!x && !x.figure && !x.document
+        })
         articles.push(demanderSuppression(
-          n > 1 ? `Supprimer ces ${n} nœuds…` : 'Supprimer ce nœud…',
-          n > 1
-            ? 'Supprime ces nœuds du graphe (et ce qui en dépend).'
+          choisis.length > 1 ? `Supprimer ces ${choisis.length} nœuds…` : 'Supprimer ce nœud…',
+          choisis.length > 1
+            ? `Supprime ces nœuds du graphe (et ce qui en dépend) : ${choisis.map((s) => `\`${s}\``).join(', ')}.`
             : 'Supprime ce nœud du graphe (et ce qui en dépend).',
         ))
       }
