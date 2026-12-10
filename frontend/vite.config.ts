@@ -1,8 +1,9 @@
 import { defineConfig, type Plugin } from 'vite'
 
-// Trois pages : l'accueil (index.html), l'application (app.html, servie aussi sur /demo) et l'admin (admin.html).
+// Trois pages : l'accueil (index.html), l'application (app.html, servie aussi sur /demo et sur /coquille, la version
+// hors ligne sur données figées) et l'admin (admin.html).
 // Sur Vercel, vercel.json fait les mêmes réécritures d'adresses ; ce greffon les reproduit en développement.
-const PAGES: Record<string, string> = { '/app': '/app.html', '/demo': '/app.html', '/admin': '/admin.html' }
+const PAGES: Record<string, string> = { '/app': '/app.html', '/demo': '/app.html', '/coquille': '/app.html', '/admin': '/admin.html' }
 
 const adressesDesPages: Plugin = {
   name: 'adresses-des-pages',

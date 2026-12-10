@@ -16,6 +16,10 @@ import { nouvelId, Pilote } from './pilotage/pilote'
 import type { CommandeBas } from './pilotage/protocole'
 import { installerPoignees } from './redimension'
 import { echapper, rendre } from './rendu'
+import scenarioSyllogisme from './demo/scenario-syllogisme.json'
+import { SCENARIO_LEAN, ScenarioLean } from './scenario'
+import { lireScenario } from './scenario-donnees'
+import { ServeurSimule } from './scenario-serveur'
 
 const INTERVALLE_GRAPHE_MS = 4000
 const CLE_VUE = 'atlas.vue'
@@ -34,6 +38,24 @@ const LIBELLES_VALIDITE = { valide: 'vérifiée', a_verifier: 'à vérifier', in
 // Développement : `?synthetique=1000` remplace le graphe par un jeu synthétique (lecture seule) pour éprouver la vue.
 const SYNTHETIQUE = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('synthetique')) || 0 : 0
 document.body.classList.toggle('page-demo', DEMO)
+
+// Coquille hors ligne (`/coquille`, ou `?coquille` sur /app) : l'application sans serveur, sans IA ni Supabase, sur
+// des données figées dans le dépôt (scénarios enregistrés, preuves Lean comprises) ; le scénario enregistré s'y joue.
+const COQUILLE = /^\/coquille\/?$/.test(location.pathname) || new URLSearchParams(location.search).has('coquille')
+const coquille = COQUILLE ? creerCoquille() : null
+
+function creerCoquille(): ServeurSimule {
+  const syllogisme = lireScenario(scenarioSyllogisme)
+  const serveur = new ServeurSimule([SCENARIO_LEAN, syllogisme])
+  serveur.ajouterFige(syllogisme)
+  serveur.ajouterFige(SCENARIO_LEAN)
+  serveur.installer()
+  const bandeau = document.createElement('div')
+  bandeau.className = 'bandeau-hors-ligne'
+  bandeau.textContent = 'Version de démonstration hors ligne : données figées, sans serveur ni IA'
+  document.body.append(bandeau)
+  return serveur
+}
 
 document.querySelector<HTMLElement>('#app')!.innerHTML = `
   <aside class="panneau-sessions"></aside>
@@ -262,6 +284,15 @@ const conversation = new PanneauConversation(
     void chargerGraphe()
   },
 )
+
+// Bouton « Démo » : le scénario Lean, en direct ou enregistré (scenario.ts).
+new ScenarioLean({
+  vueGraphe,
+  conversation,
+  montrer: (onglet) => montrer(onglet),
+  chargerGraphe: () => chargerGraphe(),
+  coquille,
+}).installerBouton(document.querySelector<HTMLElement>('.outils-raisonnement')!)
 
 const panneau = installerPoignees((replie) => conversation.replierSessions(replie))
 

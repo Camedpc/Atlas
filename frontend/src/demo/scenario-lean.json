@@ -1,0 +1,601 @@
+{
+  "version": 1,
+  "id": "lean",
+  "projet": {
+    "nom": "Démo · Scénario Lean",
+    "description": "Le chercheur pose l’inégalité arithmético-géométrique, écrit sa démonstration et la soumet : l’orchestrateur la fait vérifier, Lean 4 la prouve."
+  },
+  "auteur": "camille",
+  "noeuds": [
+    {
+      "id": "hyp_a_b_reels_positifs",
+      "nom": "a, b réels positifs",
+      "type": "hypothese",
+      "admis": true,
+      "raison_admis": "Hypothèse de l’énoncé.",
+      "colonne": 0,
+      "ligne": 0,
+      "enonce": "Soient $a$ et $b$ deux réels positifs : $a \\ge 0$ et $b \\ge 0$."
+    },
+    {
+      "id": "lemme_carre_positif",
+      "nom": "Un carré est positif",
+      "type": "lemme",
+      "admis": true,
+      "raison_admis": "Le carré d’un réel est positif ou nul.",
+      "colonne": 0,
+      "ligne": 1,
+      "enonce": "$(\\sqrt{a} - \\sqrt{b})^2 \\ge 0$."
+    },
+    {
+      "id": "thm_inegalite_arithmetico_geometrique",
+      "nom": "Inégalité arithmético-géométrique",
+      "type": "theoreme",
+      "admis": false,
+      "raison_admis": "",
+      "colonne": 1,
+      "ligne": 0,
+      "enonce": "Pour tous réels $a, b \\ge 0$ : $\\sqrt{ab} \\le \\dfrac{a+b}{2}$."
+    }
+  ],
+  "demonstration": {
+    "noeud_id": "thm_inegalite_arithmetico_geometrique",
+    "nom_demonstration": "Démonstration",
+    "justifie_par": [
+      "hyp_a_b_reels_positifs",
+      "lemme_carre_positif"
+    ],
+    "demonstration": "Comme $a, b \\ge 0$, on a $(\\sqrt{a})^2 = a$, $(\\sqrt{b})^2 = b$ et $\\sqrt{ab} = \\sqrt{a}\\,\\sqrt{b}$. En développant le carré du lemme : $0 \\le (\\sqrt{a} - \\sqrt{b})^2 = a - 2\\sqrt{a}\\sqrt{b} + b = a + b - 2\\sqrt{ab}$. Donc $2\\sqrt{ab} \\le a + b$, et en divisant par $2$ : $\\sqrt{ab} \\le \\dfrac{a+b}{2}$. ∎"
+  },
+  "verdict": {
+    "validite": "valide",
+    "confiance": 1.0,
+    "justification": "Les prémisses donnent $a, b \\ge 0$ et $(\\sqrt a - \\sqrt b)^2 \\ge 0$. Avec $(\\sqrt a)^2 = a$, $(\\sqrt b)^2 = b$ et $\\sqrt{ab} = \\sqrt a \\sqrt b$ (licites car $a, b \\ge 0$), le développement du carré donne $a + b - 2\\sqrt{ab} \\ge 0$, d’où la conclusion. Chaque pas est justifié ; la preuve Lean 4 compile.",
+    "lean": "import Mathlib\n\n/-- Inégalité arithmético-géométrique pour deux réels positifs, déduite de (√a − √b)² ≥ 0. -/\ntheorem inegalite_arithmetico_geometrique (a b : ℝ)\n    (h_hyp_a_b_reels_positifs : 0 ≤ a ∧ 0 ≤ b)\n    (h_lemme_carre_positif : 0 ≤ (Real.sqrt a - Real.sqrt b) ^ 2) :\n    Real.sqrt (a * b) ≤ (a + b) / 2 := by\n  obtain ⟨ha, hb⟩ := h_hyp_a_b_reels_positifs\n  -- √a² = a, √b² = b et √(ab) = √a √b, car a et b sont positifs.\n  have hsa : Real.sqrt a ^ 2 = a := Real.sq_sqrt ha\n  have hsb : Real.sqrt b ^ 2 = b := Real.sq_sqrt hb\n  have hab : Real.sqrt (a * b) = Real.sqrt a * Real.sqrt b := Real.sqrt_mul ha b\n  -- On développe le carré : 0 ≤ a − 2√a√b + b.\n  have hdev : 0 ≤ a - 2 * (Real.sqrt a * Real.sqrt b) + b :=\n    calc 0 ≤ (Real.sqrt a - Real.sqrt b) ^ 2 := h_lemme_carre_positif\n      _ = Real.sqrt a ^ 2 - 2 * (Real.sqrt a * Real.sqrt b) + Real.sqrt b ^ 2 := by ring\n      _ = a - 2 * (Real.sqrt a * Real.sqrt b) + b := by rw [hsa, hsb]\n  -- D'où 2√(ab) ≤ a + b.\n  rw [hab]\n  linarith\n",
+    "modele": "gpt-6-astra"
+  },
+  "conversation": {
+    "titre": "Inégalité arithmético-géométrique : démonstration soumise",
+    "question": "[Démonstration soumise par le chercheur : nœud `thm_inegalite_arithmetico_geometrique` (Théorème 2 · Inégalité arithmético-géométrique), démonstration « Démonstration », prémisses `hyp_a_b_reels_positifs`, `lemme_carre_positif`]\n\nVoici ma démonstration : fais-la vérifier (avec Lean si possible) et dis-moi ce que tu en penses.",
+    "duree": 19.6,
+    "verdict_a": 15.0,
+    "messages": [
+      {
+        "t": 0.8,
+        "role": "outil",
+        "contenu": "Lire la démonstration soumise",
+        "donnees": {
+          "type": "reasoning",
+          "titres": [
+            "Lire la démonstration soumise"
+          ]
+        },
+        "agent": null
+      },
+      {
+        "t": 1.6,
+        "role": "outil",
+        "contenu": "atlas.lire_noeud",
+        "agent": null,
+        "donnees": {
+          "id": "exec-lean-lire",
+          "tool": "lire_noeud",
+          "type": "mcpToolCall",
+          "server": "atlas",
+          "status": "completed",
+          "arguments": {
+            "id": "thm_inegalite_arithmetico_geometrique"
+          },
+          "durationMs": 287,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"id\": \"thm_inegalite_arithmetico_geometrique\", \"nom\": \"Inégalité arithmético-géométrique\", \"enonce\": \"Pour tous réels $a, b \\\\ge 0$ : $\\\\sqrt{ab} \\\\le \\\\dfrac{a+b}{2}$.\", \"statut\": \"a_verifier\", \"demonstrations\": [{\"noeud_id\": \"thm_inegalite_arithmetico_geometrique\", \"nom_demonstration\": \"Démonstration\", \"justifie_par\": [\"hyp_a_b_reels_positifs\", \"lemme_carre_positif\"], \"demonstration\": \"Comme $a, b \\\\ge 0$, on a $(\\\\sqrt{a})^2 = a$, $(\\\\sqrt{b})^2 = b$ et $\\\\sqrt{ab} = \\\\sqrt{a}\\\\,\\\\sqrt{b}$. En développant le carré du lemme : $0 \\\\le (\\\\sqrt{a} - \\\\sqrt{b})^2 = a - 2\\\\sqrt{a}\\\\sqrt{b} + b = a + b - 2\\\\sqrt{ab}$. Donc $2\\\\sqrt{ab} \\\\le a + b$, et en divisant par $2$ : $\\\\sqrt{ab} \\\\le \\\\dfrac{a+b}{2}$. ∎\", \"validite\": \"a_verifier\", \"auteur\": \"camille\"}]}"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "t": 2.8,
+        "role": "assistant",
+        "agent": null,
+        "contenu": "Ta démonstration de l’inégalité arithmético-géométrique est dans le graphe, « à vérifier ». Je la fais juger par le vérificateur, avec une formalisation en Lean 4 qu’Atlas compilera."
+      },
+      {
+        "t": 15.2,
+        "role": "assistant",
+        "agent": "/root/verification/1",
+        "contenu": "**Théorème 2 · Démonstration** : valide, confiance 1 (gpt-6-astra) · **vérifiée par Lean 4**\n\nLes prémisses donnent $a, b \\ge 0$ et $(\\sqrt a - \\sqrt b)^2 \\ge 0$. Avec $(\\sqrt a)^2 = a$, $(\\sqrt b)^2 = b$ et $\\sqrt{ab} = \\sqrt a \\sqrt b$ (licites car $a, b \\ge 0$), le développement du carré donne $a + b - 2\\sqrt{ab} \\ge 0$, d’où la conclusion. Chaque pas est justifié ; la preuve Lean 4 compile."
+      },
+      {
+        "t": 15.2,
+        "role": "assistant",
+        "agent": "/root/verification",
+        "contenu": "**Théorème 2 · Démonstration** : valide, confiance 1 (gpt-6-astra) · **vérifiée par Lean 4**\n\nLes prémisses donnent $a, b \\ge 0$ et $(\\sqrt a - \\sqrt b)^2 \\ge 0$. Avec $(\\sqrt a)^2 = a$, $(\\sqrt b)^2 = b$ et $\\sqrt{ab} = \\sqrt a \\sqrt b$ (licites car $a, b \\ge 0$), le développement du carré donne $a + b - 2\\sqrt{ab} \\ge 0$, d’où la conclusion. Chaque pas est justifié ; la preuve Lean 4 compile."
+      },
+      {
+        "t": 16.0,
+        "role": "outil",
+        "contenu": "verificateur.verifier",
+        "agent": null,
+        "donnees": {
+          "id": "exec-lean-verifier",
+          "tool": "verifier",
+          "type": "mcpToolCall",
+          "server": "verificateur",
+          "status": "completed",
+          "arguments": {
+            "noeud_ids": [
+              "thm_inegalite_arithmetico_geometrique"
+            ]
+          },
+          "durationMs": 12400,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "[{\"noeud_id\": \"thm_inegalite_arithmetico_geometrique\", \"nom_demonstration\": \"Démonstration\", \"validite\": \"valide\", \"confiance\": 1.0, \"justification\": \"Les prémisses donnent $a, b \\\\ge 0$ et $(\\\\sqrt a - \\\\sqrt b)^2 \\\\ge 0$. Avec $(\\\\sqrt a)^2 = a$, $(\\\\sqrt b)^2 = b$ et $\\\\sqrt{ab} = \\\\sqrt a \\\\sqrt b$ (licites car $a, b \\\\ge 0$), le développement du carré donne $a + b - 2\\\\sqrt{ab} \\\\ge 0$, d’où la conclusion. Chaque pas est justifié ; la preuve Lean 4 compile.\", \"lean\": \"import Mathlib\\n\\n/-- Inégalité arithmético-géométrique pour deux réels positifs, déduite de (√a − √b)² ≥ 0. -/\\ntheorem inegalite_arithmetico_geometrique (a b : ℝ)\\n    (h_hyp_a_b_reels_positifs : 0 ≤ a ∧ 0 ≤ b)\\n    (h_lemme_carre_positif : 0 ≤ (Real.sqrt a - Real.sqrt b) ^ 2) :\\n    Real.sqrt (a * b) ≤ (a + b) / 2 := by\\n  obtain ⟨ha, hb⟩ := h_hyp_a_b_reels_positifs\\n  -- √a² = a, √b² = b et √(ab) = √a √b, car a et b sont positifs.\\n  have hsa : Real.sqrt a ^ 2 = a := Real.sq_sqrt ha\\n  have hsb : Real.sqrt b ^ 2 = b := Real.sq_sqrt hb\\n  have hab : Real.sqrt (a * b) = Real.sqrt a * Real.sqrt b := Real.sqrt_mul ha b\\n  -- On développe le carré : 0 ≤ a − 2√a√b + b.\\n  have hdev : 0 ≤ a - 2 * (Real.sqrt a * Real.sqrt b) + b :=\\n    calc 0 ≤ (Real.sqrt a - Real.sqrt b) ^ 2 := h_lemme_carre_positif\\n      _ = Real.sqrt a ^ 2 - 2 * (Real.sqrt a * Real.sqrt b) + Real.sqrt b ^ 2 := by ring\\n      _ = a - 2 * (Real.sqrt a * Real.sqrt b) + b := by rw [hsa, hsb]\\n  -- D'où 2√(ab) ≤ a + b.\\n  rw [hab]\\n  linarith\\n\", \"modele\": \"gpt-6-astra\", \"lean_verifie\": true}]"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "t": 17.0,
+        "role": "outil",
+        "contenu": "Rédiger la réponse",
+        "donnees": {
+          "type": "reasoning",
+          "titres": [
+            "Rédiger la réponse"
+          ]
+        },
+        "agent": null
+      },
+      {
+        "t": 19.0,
+        "role": "assistant",
+        "agent": null,
+        "contenu": "**Verdict : valide, confiance 1 — vérifiée par Lean 4.**\n\nTa démonstration est correcte. Le vérificateur l’a formalisée : le théorème Lean prend tes deux prémisses en hypothèses (`0 ≤ a ∧ 0 ≤ b` et `0 ≤ (√a − √b)²`) et conclut `√(a·b) ≤ (a + b)/2`. Il développe le carré grâce à `√a² = a`, `√b² = b` et `√(ab) = √a·√b`, puis conclut par arithmétique linéaire. Atlas l’a compilé avec Mathlib, sans `sorry` ni axiome ajouté.\n\nLa flèche vers le théorème est maintenant **verte** ; la preuve formelle est dans sa fiche. Pour aller plus loin : le cas d’égalité ($a = b$), ou la version à $n$ variables."
+      }
+    ],
+    "agents": [
+      {
+        "t": 0,
+        "agents": [
+          {
+            "chemin": "/root",
+            "thread_id": "enregistre:/root",
+            "parent": null,
+            "role": "orchestrateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "Lire la démonstration soumise",
+            "outil": null,
+            "tokens": 12000,
+            "nb_outils": 0,
+            "debut": 0,
+            "fin": null,
+            "resultat": null,
+            "depuis": 0,
+            "titre": null,
+            "verdict": null
+          }
+        ]
+      },
+      {
+        "t": 1.4,
+        "agents": [
+          {
+            "chemin": "/root",
+            "thread_id": "enregistre:/root",
+            "parent": null,
+            "role": "orchestrateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "atlas.lire_noeud",
+            "outil": "atlas.lire_noeud",
+            "tokens": 14800,
+            "nb_outils": 1,
+            "debut": 0,
+            "fin": null,
+            "resultat": null,
+            "depuis": 1.4,
+            "titre": null,
+            "verdict": null
+          }
+        ]
+      },
+      {
+        "t": 3.2,
+        "agents": [
+          {
+            "chemin": "/root",
+            "thread_id": "enregistre:/root",
+            "parent": null,
+            "role": "orchestrateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "verificateur.verifier",
+            "outil": "verificateur.verifier",
+            "tokens": 17300,
+            "nb_outils": 2,
+            "debut": 0,
+            "fin": null,
+            "resultat": null,
+            "depuis": 3.2,
+            "titre": null,
+            "verdict": null
+          }
+        ]
+      },
+      {
+        "t": 3.4,
+        "agents": [
+          {
+            "chemin": "/root",
+            "thread_id": "enregistre:/root",
+            "parent": null,
+            "role": "orchestrateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "verificateur.verifier",
+            "outil": "verificateur.verifier",
+            "tokens": 17300,
+            "nb_outils": 2,
+            "debut": 0,
+            "fin": null,
+            "resultat": null,
+            "depuis": 3.2,
+            "titre": null,
+            "verdict": null
+          },
+          {
+            "chemin": "/root/verification",
+            "thread_id": "enregistre:/root/verification",
+            "parent": "/root",
+            "role": "verificateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "0/1 jugée",
+            "outil": "Vérification",
+            "tokens": 0,
+            "nb_outils": 0,
+            "debut": 3.4,
+            "fin": null,
+            "resultat": null,
+            "depuis": 3.4,
+            "titre": "1 démonstration",
+            "verdict": null
+          }
+        ]
+      },
+      {
+        "t": 3.6,
+        "agents": [
+          {
+            "chemin": "/root",
+            "thread_id": "enregistre:/root",
+            "parent": null,
+            "role": "orchestrateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "verificateur.verifier",
+            "outil": "verificateur.verifier",
+            "tokens": 17300,
+            "nb_outils": 2,
+            "debut": 0,
+            "fin": null,
+            "resultat": null,
+            "depuis": 3.2,
+            "titre": null,
+            "verdict": null
+          },
+          {
+            "chemin": "/root/verification",
+            "thread_id": "enregistre:/root/verification",
+            "parent": "/root",
+            "role": "verificateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "0/1 jugée",
+            "outil": "Vérification",
+            "tokens": 0,
+            "nb_outils": 0,
+            "debut": 3.4,
+            "fin": null,
+            "resultat": null,
+            "depuis": 3.4,
+            "titre": "1 démonstration",
+            "verdict": null
+          },
+          {
+            "chemin": "/root/verification/1",
+            "thread_id": "enregistre:/root/verification/1",
+            "parent": "/root/verification",
+            "role": "verificateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "Juge",
+            "outil": "Juge",
+            "tokens": 0,
+            "nb_outils": 0,
+            "debut": 3.6,
+            "fin": null,
+            "resultat": null,
+            "depuis": 3.6,
+            "titre": "Théorème 2 · Démonstration",
+            "verdict": null
+          }
+        ]
+      },
+      {
+        "t": 11.0,
+        "agents": [
+          {
+            "chemin": "/root",
+            "thread_id": "enregistre:/root",
+            "parent": null,
+            "role": "orchestrateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "verificateur.verifier",
+            "outil": "verificateur.verifier",
+            "tokens": 17300,
+            "nb_outils": 2,
+            "debut": 0,
+            "fin": null,
+            "resultat": null,
+            "depuis": 3.2,
+            "titre": null,
+            "verdict": null
+          },
+          {
+            "chemin": "/root/verification",
+            "thread_id": "enregistre:/root/verification",
+            "parent": "/root",
+            "role": "verificateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "0/1 jugée",
+            "outil": "Vérification",
+            "tokens": 0,
+            "nb_outils": 0,
+            "debut": 3.4,
+            "fin": null,
+            "resultat": null,
+            "depuis": 3.4,
+            "titre": "1 démonstration",
+            "verdict": null
+          },
+          {
+            "chemin": "/root/verification/1",
+            "thread_id": "enregistre:/root/verification/1",
+            "parent": "/root/verification",
+            "role": "verificateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "Preuve Lean compilée",
+            "outil": "Lean 4",
+            "tokens": 0,
+            "nb_outils": 0,
+            "debut": 3.6,
+            "fin": null,
+            "resultat": null,
+            "depuis": 11.0,
+            "titre": "Théorème 2 · Démonstration",
+            "verdict": null
+          }
+        ]
+      },
+      {
+        "t": 15.0,
+        "agents": [
+          {
+            "chemin": "/root",
+            "thread_id": "enregistre:/root",
+            "parent": null,
+            "role": "orchestrateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "verificateur.verifier",
+            "outil": "verificateur.verifier",
+            "tokens": 17300,
+            "nb_outils": 2,
+            "debut": 0,
+            "fin": null,
+            "resultat": null,
+            "depuis": 3.2,
+            "titre": null,
+            "verdict": null
+          },
+          {
+            "chemin": "/root/verification",
+            "thread_id": "enregistre:/root/verification",
+            "parent": "/root",
+            "role": "verificateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "termine",
+            "activite": "Terminé",
+            "outil": null,
+            "tokens": 0,
+            "nb_outils": 0,
+            "debut": 3.4,
+            "fin": 15.4,
+            "resultat": "1/1 jugée · 1 valide",
+            "depuis": null,
+            "titre": "1 démonstration",
+            "verdict": null
+          },
+          {
+            "chemin": "/root/verification/1",
+            "thread_id": "enregistre:/root/verification/1",
+            "parent": "/root/verification",
+            "role": "verificateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "termine",
+            "activite": "Valide · confiance 1",
+            "outil": null,
+            "tokens": 0,
+            "nb_outils": 0,
+            "debut": 3.6,
+            "fin": 15.0,
+            "resultat": "Les prémisses donnent $a, b \\ge 0$ et $(\\sqrt a - \\sqrt b)^2 \\ge 0$. Avec $(\\sqrt a)^2 = a$, $(\\sqrt b)^2 = b$ et $\\sqrt{ab} = \\sqrt a \\sqrt b$ (licites car $a,",
+            "depuis": null,
+            "titre": "Théorème 2 · Démonstration",
+            "verdict": {
+              "validite": "valide",
+              "confiance": 1.0
+            }
+          }
+        ]
+      },
+      {
+        "t": 16.0,
+        "agents": [
+          {
+            "chemin": "/root",
+            "thread_id": "enregistre:/root",
+            "parent": null,
+            "role": "orchestrateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "actif",
+            "activite": "Rédiger la réponse",
+            "outil": null,
+            "tokens": 23900,
+            "nb_outils": 2,
+            "debut": 0,
+            "fin": null,
+            "resultat": null,
+            "depuis": 16.0,
+            "titre": null,
+            "verdict": null
+          },
+          {
+            "chemin": "/root/verification",
+            "thread_id": "enregistre:/root/verification",
+            "parent": "/root",
+            "role": "verificateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "termine",
+            "activite": "Terminé",
+            "outil": null,
+            "tokens": 0,
+            "nb_outils": 0,
+            "debut": 3.4,
+            "fin": 15.4,
+            "resultat": "1/1 jugée · 1 valide",
+            "depuis": null,
+            "titre": "1 démonstration",
+            "verdict": null
+          },
+          {
+            "chemin": "/root/verification/1",
+            "thread_id": "enregistre:/root/verification/1",
+            "parent": "/root/verification",
+            "role": "verificateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "termine",
+            "activite": "Valide · confiance 1",
+            "outil": null,
+            "tokens": 0,
+            "nb_outils": 0,
+            "debut": 3.6,
+            "fin": 15.0,
+            "resultat": "Les prémisses donnent $a, b \\ge 0$ et $(\\sqrt a - \\sqrt b)^2 \\ge 0$. Avec $(\\sqrt a)^2 = a$, $(\\sqrt b)^2 = b$ et $\\sqrt{ab} = \\sqrt a \\sqrt b$ (licites car $a,",
+            "depuis": null,
+            "titre": "Théorème 2 · Démonstration",
+            "verdict": {
+              "validite": "valide",
+              "confiance": 1.0
+            }
+          }
+        ]
+      },
+      {
+        "t": 19.6,
+        "agents": [
+          {
+            "chemin": "/root",
+            "thread_id": "enregistre:/root",
+            "parent": null,
+            "role": "orchestrateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "termine",
+            "activite": "Terminé",
+            "outil": null,
+            "tokens": 25400,
+            "nb_outils": 2,
+            "debut": 0,
+            "fin": 19.6,
+            "resultat": "**Verdict : valide, confiance 1 — vérifiée par Lean 4.**\n\nTa démonstration est correcte. Le vérificateur l’a formalisée : le théorème Lean prend tes deux prémis",
+            "depuis": null,
+            "titre": null,
+            "verdict": null
+          },
+          {
+            "chemin": "/root/verification",
+            "thread_id": "enregistre:/root/verification",
+            "parent": "/root",
+            "role": "verificateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "termine",
+            "activite": "Terminé",
+            "outil": null,
+            "tokens": 0,
+            "nb_outils": 0,
+            "debut": 3.4,
+            "fin": 15.4,
+            "resultat": "1/1 jugée · 1 valide",
+            "depuis": null,
+            "titre": "1 démonstration",
+            "verdict": null
+          },
+          {
+            "chemin": "/root/verification/1",
+            "thread_id": "enregistre:/root/verification/1",
+            "parent": "/root/verification",
+            "role": "verificateur",
+            "surnom": null,
+            "modele": "gpt-6-astra",
+            "etat": "termine",
+            "activite": "Valide · confiance 1",
+            "outil": null,
+            "tokens": 0,
+            "nb_outils": 0,
+            "debut": 3.6,
+            "fin": 15.0,
+            "resultat": "Les prémisses donnent $a, b \\ge 0$ et $(\\sqrt a - \\sqrt b)^2 \\ge 0$. Avec $(\\sqrt a)^2 = a$, $(\\sqrt b)^2 = b$ et $\\sqrt{ab} = \\sqrt a \\sqrt b$ (licites car $a,",
+            "depuis": null,
+            "titre": "Théorème 2 · Démonstration",
+            "verdict": {
+              "validite": "valide",
+              "confiance": 1.0
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

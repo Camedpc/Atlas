@@ -1381,12 +1381,12 @@ export class VueGraphe {
       articles.push({ libelle: g.replie ? 'Déployer' : 'Réduire en nœud-fonction', raccourci: '▾', action: () => void this.basculerRepli(g.id) })
       articles.push({ libelle: 'Réorganiser le cadre', action: () => void this.executer([{ op: 'reorganiser', groupe: g.id }], 'Réorganiser le cadre') })
       articles.push('sep')
-      articles.push({ libelle: 'Nouveau nœud dans ce cadre…', inactif: sansEcriture, action: () => this.creerNoeud(g.id, sx, sy) })
+      articles.push({ libelle: 'Nouveau nœud dans ce cadre…', inactif: sansEcriture, action: () => void this.creerNoeud(g.id, ...this.caseSous(sx, sy)) })
       articles.push({ libelle: 'Supprimer le cadre (les nœuds restent)', action: () => void this.executer([{ op: 'supprimer_groupe', id: g.id }], 'Supprimer le cadre') })
       articles.push(demanderSuppression('Supprimer cette partie (cadre et nœuds)…', 'Supprime cette partie du graphe : tout le cadre, ses nœuds et ce qui en dépend.'))
     } else {
       titre = 'Graphe'
-      articles.push({ libelle: 'Nouveau nœud ici…', inactif: sansEcriture, action: () => this.creerNoeud(null, sx, sy) })
+      articles.push({ libelle: 'Nouveau nœud ici…', inactif: sansEcriture, action: () => void this.creerNoeud(null, ...this.caseSous(sx, sy)) })
       articles.push(this.selection.size
         ? { libelle: 'Nouveau cadre autour de la sélection', raccourci: 'C', action: () => void this.creerCadre() }
         : { libelle: 'Nouveau cadre ici', inactif: 'sélectionne d’abord des nœuds : un cadre vide n’a pas de place' })
@@ -1536,12 +1536,30 @@ export class VueGraphe {
     })
   }
 
-  /** « Nouveau nœud » : créé par le serveur, puis posé à la case du clic (dans `cadre`) si elle est libre. */
-  private creerNoeud(cadre: string | null, sx: number, sy: number): void {
-    if (!this.peutEcrire()) return
+  /** Case de la grille sous un point de l'écran : [colonne, ligne]. */
+  private caseSous(sx: number, sy: number): [number, number] {
     const m = this.versMonde(sx, sy)
-    const colonne = Math.floor(m.x / GRILLE.pasX), ligne = Math.floor(m.y / GRILLE.pasY)
-    ouvrirNouveauNoeud(this.scene, {
+    return [Math.floor(m.x / GRILLE.pasX), Math.floor(m.y / GRILLE.pasY)]
+  }
+
+  /** Scénario de démo : la fenêtre « Nouveau nœud » pour la case (colonne, ligne), hors cadre ; null si la vue ne
+   * s'écrit pas (l'avis dit pourquoi). */
+  ouvrirCreationNoeud(colonne: number, ligne: number): HTMLFormElement | null {
+    return this.creerNoeud(null, colonne, ligne)
+  }
+
+  /** Scénario de démo : la fenêtre « Écrire une démonstration » du nœud `id`, sans prémisse ; null si elle ne s'ouvre
+   * pas. */
+  ouvrirDemonstration(id: string): HTMLFormElement | null {
+    this.selection.clear()
+    this.demander()
+    return this.ecrireDemonstration(id)
+  }
+
+  /** « Nouveau nœud » : créé par le serveur, puis posé à la case (colonne, ligne) (dans `cadre`) si elle est libre. */
+  private creerNoeud(cadre: string | null, colonne: number, ligne: number): HTMLFormElement | null {
+    if (!this.peutEcrire()) return null
+    return ouvrirNouveauNoeud(this.scene, {
       existants: new Set(this.graphe.noeuds.map((n) => n.id)),
       cadre: cadre ? this.base.cadres.get(cadre)?.nom ?? cadre : null,
       enregistrer: async (noeud) => {
@@ -1565,10 +1583,10 @@ export class VueGraphe {
   }
 
   /** « Écrire une démonstration » du nœud `id` ; les autres nœuds sélectionnés sont proposés comme prémisses. */
-  private ecrireDemonstration(id: string): void {
-    if (!this.peutEcrire()) return
+  private ecrireDemonstration(id: string): HTMLFormElement | null {
+    if (!this.peutEcrire()) return null
     const noeud = this.graphe.noeuds.find((n) => n.id === id)
-    if (!noeud) return
+    if (!noeud) return null
     const candidats = this.candidats()
     const conclusion = candidats.find((c) => c.id === id)!
     const enregistrer = async (d: Parameters<typeof api.ajouterDemonstration>[1]): Promise<string | null> => {
@@ -1581,7 +1599,7 @@ export class VueGraphe {
       return null
     }
     const destinataire = this.options.destinataire?.() ?? null
-    ouvrirNouvelleDemonstration(this.scene, {
+    return ouvrirNouvelleDemonstration(this.scene, {
       conclusion,
       premisses: [...this.selection].filter((s) => s !== id),
       candidats,

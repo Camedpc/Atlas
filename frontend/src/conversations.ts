@@ -14,6 +14,7 @@ import {
   api,
   DEMO,
   enregistrerJeton,
+  simulation,
   JetonRequis,
   type Conversation,
   type EtatConversation,
@@ -395,13 +396,34 @@ export class PanneauConversation {
     }
   }
 
-  /** Range ou ressort la barre des sessions (poignée de redimensionnement). */
+  /** Relit la liste des espaces et ouvre l'espace `id` (scénario de démo, qui vient de le créer). */
+  async ouvrirProjet(id: string) {
+    const liste = await api.projets()
+    this.projets = liste.projets
+    this.utilisateur = liste.utilisateur
+    this.saisie.disabled = this.envoyer.disabled = false
+    await this.entrerProjet(id)
+  }
+
+  /** Repart de zéro (fin d'un scénario enregistré) : relit les espaces et rouvre le dernier espace retenu. */
+  async recharger() {
+    this.projet = null
+    this.projets = []
+    await this.charger()
+  }
+
+  /** Conversation ouverte (null : page d'accueil de l'espace). */
+  get conversationCourante(): string | null {
+    return this.courante
+  }
+
   /** Écran du graphe que la voix pilote pendant un appel ; `avant` le rend visible avant chaque lot. */
   brancherEcran(pilote: Pilote, avant: () => Promise<void>) {
     this.ecran = pilote
     this.avantCommandes = avant
   }
 
+  /** Range ou ressort la barre des sessions (poignée de redimensionnement). */
   replierSessions(replie: boolean) {
     this.sessions.replier(replie)
   }
@@ -418,7 +440,7 @@ export class PanneauConversation {
   private async entrerProjet(id: string | null) {
     this.projet = this.projets.find((p) => p.id === id) ?? null
     try {
-      if (this.projet) localStorage.setItem(CLE_PROJET, this.projet.id)
+      if (this.projet && !simulation.active) localStorage.setItem(CLE_PROJET, this.projet.id)
     } catch {
       // le choix ne tiendra que le temps de la page
     }

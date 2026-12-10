@@ -11,6 +11,7 @@
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/app", "destination": "/app.html" },
     { "source": "/demo", "destination": "/app.html" },
+    { "source": "/coquille", "destination": "/app.html" },
     { "source": "/admin", "destination": "/admin.html" }
   ]
 }

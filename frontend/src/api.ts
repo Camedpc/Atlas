@@ -9,6 +9,10 @@ const BASE = import.meta.env.VITE_API_URL ?? ''
 /** Page de démo (/demo) : l'application ouverte sur l'espace de démo choisi dans la page admin. */
 export const DEMO = /^\/demo\/?$/.test(location.pathname)
 
+/** Les appels sont servis par un serveur simulé dans la page (scénario enregistré, coquille hors ligne :
+ * `scenario-serveur.ts`) : rien n'est lu ni écrit en base, et ses ids ne doivent pas être retenus. */
+export const simulation = { active: false }
+
 // Jeton d'accès du serveur de l'orchestrateur (ATLAS_JETON_ACCES), saisi une fois et gardé dans ce navigateur.
 const CLE_JETON = 'atlas.jeton'
 

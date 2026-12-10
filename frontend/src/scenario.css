@@ -1,0 +1,187 @@
+/* Scénario de démo (scenario.ts) : bouton « Démo », bandeau des étapes, bandeau de la coquille hors ligne. */
+
+.groupe-demo {
+  position: relative;
+}
+
+.menu-demo {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 290px;
+  padding: 4px;
+  background: var(--fond);
+  border: 1px solid var(--trait-fort);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.1);
+}
+
+.menu-demo[hidden] {
+  display: none;
+}
+
+.menu-demo button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 10px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--texte);
+}
+
+.menu-demo button:hover:not(:disabled) {
+  background: var(--fond-2);
+}
+
+.menu-demo button:disabled {
+  color: var(--texte-3);
+}
+
+.menu-demo small {
+  font-size: 11px;
+  color: var(--texte-3);
+}
+
+.scenario-bandeau {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 30;
+  width: 310px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: var(--texte);
+  background: rgb(255 255 255 / 0.96);
+  border: 1px solid var(--trait-fort);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.12);
+}
+
+.scenario-bandeau header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.scenario-mode {
+  font-size: 11.5px;
+  color: var(--texte-3);
+}
+
+.scenario-etapes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scenario-etapes li {
+  position: relative;
+  padding: 2px 0 2px 20px;
+  color: var(--texte-3);
+}
+
+.scenario-etapes li::before {
+  content: '○';
+  position: absolute;
+  left: 2px;
+}
+
+.scenario-etapes li.en-cours {
+  color: var(--texte);
+  font-weight: 600;
+}
+
+.scenario-etapes li.en-cours::before {
+  content: '●';
+  color: var(--accent);
+  animation: scenario-battement 1.1s ease-in-out infinite;
+}
+
+.scenario-etapes li.faite {
+  color: var(--texte-2);
+}
+
+.scenario-etapes li.faite::before {
+  content: '✓';
+  color: var(--ok);
+}
+
+.scenario-etapes li.echec {
+  color: var(--echec);
+}
+
+.scenario-etapes li.echec::before {
+  content: '×';
+}
+
+.scenario-bandeau.replie .scenario-etapes {
+  display: none;
+}
+
+.scenario-bandeau.replie {
+  width: 260px;
+}
+
+.scenario-message {
+  min-height: 1.4em;
+  margin: 6px 0 8px;
+  color: var(--texte-2);
+}
+
+.scenario-message.erreur {
+  color: var(--echec);
+}
+
+.scenario-bandeau[data-issue='reussi'] .scenario-message {
+  color: var(--ok);
+}
+
+.scenario-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.scenario-actions [hidden] {
+  display: none;
+}
+
+.scenario-secours {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Le bouton que le scénario va « cliquer ». */
+.scenario-pointe {
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.35);
+  animation: scenario-battement 0.45s ease-in-out infinite alternate;
+}
+
+@keyframes scenario-battement {
+  from { opacity: 1; }
+  to { opacity: 0.55; }
+}
+
+.bandeau-hors-ligne {
+  position: fixed;
+  left: 50%;
+  bottom: 8px;
+  z-index: 50;
+  transform: translateX(-50%);
+  padding: 3px 12px;
+  font-size: 11.5px;
+  color: var(--texte-2);
+  background: var(--fond-2);
+  border: 1px solid var(--trait);
+  border-radius: 999px;
+  pointer-events: none;
+}

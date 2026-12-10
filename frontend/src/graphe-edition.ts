@@ -139,11 +139,12 @@ function boutons(
   boite.append(pied)
 }
 
-/** Fenêtre « Nouveau nœud » ; `cadre` : nom du cadre où il sera rangé, pour l'en-tête. */
+/** Fenêtre « Nouveau nœud » ; `cadre` : nom du cadre où il sera rangé, pour l'en-tête. Renvoie son formulaire (le
+ * scénario de démo le remplit). */
 export function ouvrirNouveauNoeud(
   parent: HTMLElement,
   options: { existants: ReadonlySet<string>; cadre: string | null; enregistrer: (n: NouveauNoeud) => Promise<string | null> },
-): void {
+): HTMLFormElement {
   const { boite, fermer, erreur } = dialogue(parent, options.cadre ? `Nouveau nœud dans « ${options.cadre} »` : 'Nouveau nœud')
   const type = champ(boite, 'Type', `<select name="type">${TYPES.map(([t, l]) => `<option value="${t}">${echapper(l)}</option>`).join('')}</select>`)
     .querySelector('select')!
@@ -180,11 +181,13 @@ export function ouvrirNouveauNoeud(
     }),
   }])
   nom.focus()
+  return boite
 }
 
 /**
  * Fenêtre « Démonstration » d'un nœud : nom, prémisses (choisies parmi les nœuds du graphe, celles de la sélection
  * déjà mises), texte. « Enregistrer et soumettre » l'écrit puis l'envoie à l'IA (`soumettre`, absent sans agent).
+ * Renvoie son formulaire (le scénario de démo le remplit).
  */
 export function ouvrirNouvelleDemonstration(
   parent: HTMLElement,
@@ -196,7 +199,7 @@ export function ouvrirNouvelleDemonstration(
     enregistrer: (d: NouvelleDemonstration) => Promise<string | null>
     soumettre: ((d: NouvelleDemonstration) => Promise<string | null>) | null
   },
-): void {
+): HTMLFormElement {
   const { boite, fermer, erreur } = dialogue(parent, `Démonstration de ${options.conclusion.libelle}`)
   const nomParDefaut = ['Démonstration', 'Seconde démonstration', 'Autre démonstration'].find((n) => !options.nomsPris.has(n))
     ?? `Démonstration ${options.nomsPris.size + 1}`
@@ -261,4 +264,5 @@ export function ouvrirNouvelleDemonstration(
     },
   ])
   texte.focus()
+  return boite
 }
