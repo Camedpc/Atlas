@@ -1,5 +1,7 @@
 # Atlas
 
+> 🥈 **2e place au Hackathon X-IA « Rise of Agents X »** (École polytechnique, décembre 2026), au vote live du public.
+
 **Un outil pour le chercheur : il dirige une équipe d'agents IA, et leur raisonnement devient un graphe qu'il
 lit, vérifie, corrige et réorganise.** Atlas ne remplace pas le chercheur : il lui donne une équipe qui travaille
 sous ses yeux, et le dernier mot lui revient.
@@ -222,4 +224,4 @@ Référence complète (routes de l'API, modèle de données, bunker des agents, 
 
 ## Équipe
 
-*(noms à compléter)*
+Camille Duparc, Joachim Bertrand, Jean Alaniou, Solal Haik.
